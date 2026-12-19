@@ -218,3 +218,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# SHFT project additions
+.venv/
+.env
+SHFT_data/
+*.zip
+
+# End
