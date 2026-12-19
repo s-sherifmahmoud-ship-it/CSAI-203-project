@@ -53,18 +53,30 @@ jobs:
         run: |
           python -m unittest discover -s tests -v > test-output.txt 2>&1
           status=$?
-          cat test-output.txt
+          tail -30 test-output.txt
           if [ "$status" -ne 0 ]; then
-            {
-              echo "### Test failures"
-              echo '```'
-              grep -E "^(FAIL|ERROR):|^Ran |^FAILED|^OK$" test-output.txt || tail -40 test-output.txt
-              echo '```'
-              echo "### Tracebacks"
-              echo '```'
-              grep -A 14 "^FAIL: \|^ERROR: " test-output.txt | head -160
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
+            # Surface failures as annotations (readable without log access).
+            grep -E "^(FAIL|ERROR): " test-output.txt | head -20 \
+              | while IFS= read -r line; do
+                  printf '::error title=Test failure::%s\n' "$line"
+                done
+            grep -E "^Ran [0-9]+ tests|^FAILED \(" test-output.txt \
+              | while IFS= read -r line; do
+                  printf '::error::%s\n' "$line"
+                done
+            python3 - <<'PY'
+          import pathlib
+          text = pathlib.Path("test-output.txt").read_text(errors="replace")
+          sep = "=" * 70
+          blocks = [b for b in text.split(sep)
+                    if b.strip().startswith(("FAIL:", "ERROR:"))]
+          for block in blocks[:6]:
+              msg = " ".join(block.split()).replace("::", " - ")[:3500]
+              print(f"::error title=Failure detail::{msg}")
+          if not blocks:
+              tail = " ".join(text.splitlines()[-40:])[:3500]
+              print(f"::error title=Output tail::{tail}")
+          PY
           fi
           exit "$status"
 
