@@ -14,7 +14,7 @@
   <input type="hidden" name="steps" value="{{ form.steps }}">
   <button class="button primary" name="mode" value="replace">Replace</button>
   <button class="button" name="mode" value="add">Add to it</button>
-  <a href="{{ url_for('log_steps', date=date) }}">Cancel</a>
+  <a href="{{ url_for('health.log_steps', date=date) }}">Cancel</a>
 </form>
 {% else %}
 {{ ui.status(result) }}

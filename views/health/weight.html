@@ -8,7 +8,7 @@
 <p class="readout"><strong>{{ record.weight_kg | number }} kg</strong> on {{ record.date }}
   {%- if record.bmi %}, BMI {{ record.bmi | number }} ({{ record.bmi_category }} range){% endif %}.
   Change since {{ record.since }}: {{ "{:+.1f}".format(record.change) }} kg.</p>
-{% if not record.bmi %}<p><a href="{{ url_for('profile') }}">Add your height in My profile to see BMI</a></p>{% endif %}
+{% if not record.bmi %}<p><a href="{{ url_for('auth.profile') }}">Add your height in My profile to see BMI</a></p>{% endif %}
 {% else %}
 <p class="readout">No weight logged yet.</p>
 {% endif %}

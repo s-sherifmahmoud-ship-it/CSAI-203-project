@@ -1,0 +1,51 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Edit record{% endblock %}
+{% block content %}
+<h1>Edit {{ kind }} record</h1>
+<p class="lead">The same validation as when the record was created.</p>
+
+<section class="panel">
+  {{ ui.status(result) }}
+  <form method="post">
+    {{ ui.csrf() }}
+    {% if kind == 'steps' %}
+      {{ ui.field("date", "Date", (form.get('date') if form else record.date), result, type="date", attrs={"min": earliest_date, "max": today}) }}
+      {{ ui.field("steps", "Steps", (form.get('steps') if form else record.step_count), result, hint="0 to 100,000", attrs={"inputmode": "numeric"}) }}
+    {% elif kind == 'exercise' %}
+      {{ ui.field("date", "Date", (form.get('date') if form else record.date), result, type="date", attrs={"min": earliest_date, "max": today}) }}
+      {{ ui.select("type", "Exercise type", types, (form.get('type') if form else record.type_name), result) }}
+      <div class="pair">
+        {{ ui.field("minutes", "Duration (minutes)", (form.get('minutes') if form else record.duration_minutes), result, hint="1 to 600", attrs={"inputmode": "numeric"}) }}
+        {{ ui.select("intensity", "Intensity", intensities, (form.get('intensity') if form else record.intensity), result) }}
+      </div>
+      {{ ui.field("note", "Note (optional)", (form.get('note') if form else (record.note or '')), result, attrs={"maxlength": 200}) }}
+    {% elif kind == 'water' %}
+      {{ ui.field("date", "Date", (form.get('date') if form else record.date), result, type="date", attrs={"min": earliest_date, "max": today}) }}
+      {{ ui.field("amount", "Amount (ml)", (form.get('amount') if form else record.amount_ml), result, hint="1 to 5,000", attrs={"inputmode": "numeric"}) }}
+    {% elif kind == 'sleep' %}
+      {{ ui.field("date", "Date", (form.get('date') if form else record.date), result, type="date", attrs={"min": earliest_date, "max": today}) }}
+      {% set mode = (form.get('mode') if form else 'times') %}
+      <fieldset>
+        <legend><label><input type="radio" id="mode-times" name="mode" value="times"{% if mode == 'times' %} checked{% endif %}> Bed time and wake time</label></legend>
+        {% if result and result.field_errors.get('times') %}<p class="field-error">{{ result.field_errors['times'] }}</p>{% endif %}
+        <div class="pair">
+          {{ ui.field("bed_time", "Bed time", (form.get('bed_time') if form else (record.bed_time or '')), type="time", attrs={"data-selects": "mode-times"}) }}
+          {{ ui.field("wake_time", "Wake time", (form.get('wake_time') if form else (record.wake_time or '')), type="time", attrs={"data-selects": "mode-times"}) }}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend><label><input type="radio" id="mode-hours" name="mode" value="hours"{% if mode == 'hours' %} checked{% endif %}> Total hours</label></legend>
+        {{ ui.field("hours", "Hours slept", (form.get('hours') if form else record.total_hours), result, hint="0.5 to 24", attrs={"inputmode": "decimal", "data-selects": "mode-hours"}) }}
+      </fieldset>
+    {% elif kind == 'weight' %}
+      {{ ui.field("date", "Date", (form.get('date') if form else record.date), result, type="date", attrs={"min": earliest_date, "max": today}) }}
+      {{ ui.field("weight", "Weight (kg)", (form.get('weight') if form else record.weight_kg), result, hint="20 to 300", attrs={"inputmode": "decimal"}) }}
+    {% endif %}
+    <div class="row">
+      <button class="button primary">Save changes</button>
+      <a class="button" href="{{ url_for('history.index', kind=kind) }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

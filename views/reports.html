@@ -1,0 +1,67 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<h1>Progress reports</h1>
+<p class="lead">Totals, averages and a comparison with the previous period.</p>
+
+<section class="panel">
+  <form method="get" class="row">
+    <label class="field">Period
+      <select name="period">
+        {% for option in periods %}
+        <option value="{{ option }}"{% if option == period %} selected{% endif %}>{{ option | capitalize }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="field">Week / month of
+      <input type="date" name="date" value="{{ date }}" max="{{ today }}">
+    </label>
+    <button class="button primary">Generate</button>
+    {% if report.has_data %}
+    <a class="button" href="{{ url_for('reports.download', period=period, date=date) }}">Save as text file</a>
+    {% endif %}
+  </form>
+</section>
+
+{% if not report.has_data %}
+<section class="panel"><p class="notice warn" role="status">No data available for this period.</p></section>
+{% else %}
+<section class="panel">
+  <h2>{{ report.period | capitalize }} report: {{ report.start }} to {{ report.end }}</h2>
+  <table class="table">
+    <thead><tr><th>Metric</th><th>Total</th><th>Daily average</th>
+      <th>Days target met</th><th>vs previous period</th></tr></thead>
+    <tbody>
+      {% set names = {"steps": "Steps", "active_minutes": "Active minutes", "calories": "Calories", "water_ml": "Water (ml)", "sleep_hours": "Sleep (h)"} %}
+      {% for name, label in names.items() %}
+      <tr>
+        <td>{{ label }}</td>
+        <td>{{ "{:,}".format(report.totals[name]) if name != 'sleep_hours' else report.totals[name] | round(1) }}</td>
+        <td>{{ "{:,.1f}".format(report.averages[name]) }}</td>
+        <td>{{ report.days_met.get(name, "-") }}</td>
+        <td>{% set cmp = report.comparisons.get(name) %}
+          {% if cmp == 'increase' %}▲ increase{% elif cmp == 'decrease' %}▼ decrease{% elif cmp == 'unchanged' %}= unchanged{% else %}- no previous data{% endif %}</td>
+      </tr>
+      {% endfor %}
+      <tr><td>Average wellness score</td><td colspan="2">{{ report.average_wellness }}</td>
+        <td>{{ report.days_met.get('steps', 0) }}+ days tracked</td>
+        <td>{% set cmp = report.comparisons.get('wellness') %}
+          {% if cmp == 'increase' %}▲ increase{% elif cmp == 'decrease' %}▼ decrease{% elif cmp == 'unchanged' %}= unchanged{% else %}- no previous data{% endif %}</td></tr>
+    </tbody>
+  </table>
+  <p class="readout">
+    {% if report.best_day %}Best day: <strong>{{ report.best_day.date }}</strong> (wellness {{ report.best_day.score }}).
+    Worst day: <strong>{{ report.worst_day.date }}</strong> (wellness {{ report.worst_day.score }}).{% endif %}
+    {% if report.weight_change is not none %} Weight change: <strong>{{ "{:+.1f}".format(report.weight_change) }} kg</strong>.{% endif %}
+  </p>
+</section>
+
+<section class="panel">
+  <h2>Summary</h2>
+  <ul class="plain-list">
+    {% for line in report.summary %}<li>{{ line }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

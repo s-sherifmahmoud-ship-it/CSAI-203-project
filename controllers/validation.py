@@ -54,6 +54,40 @@ def parse_date(text, allow_future=False):
     return parsed.isoformat(), None
 
 
+def parse_sleep(mode, bed_time, wake_time, hours_text, calc, low, high):
+    """Parse one sleep entry: mode 'times' (bed + wake) or 'hours'.
+
+    Returns (hours, bed_time, wake_time, error_message); the times are None
+    in 'hours' mode. Shared by FR-08 creation and FR-16 editing.
+    """
+    if mode == "times":
+        try:
+            hours = calc.sleep_hours(bed_time, wake_time)
+        except ValueError:
+            return None, None, None, ("Bed time and wake time must be in HH:MM "
+                                      "format (for example 23:00).")
+        if not low <= hours <= high:
+            return None, None, None, f"Total sleep must be between {low:g} and {high:g} hours."
+        return hours, (bed_time or "").strip() or None, (wake_time or "").strip() or None, None
+    hours, err = parse_float(hours_text, "Sleep hours", low, high)
+    if err:
+        return None, None, None, err
+    return hours, None, None, None
+
+
+def parse_time(text):
+    """Time as HH:MM on a 24-hour clock (00:00-23:59), or None.
+
+    Accepts a single-digit hour ("8:30") and returns the zero-padded
+    form, so stored values always work with <input type="time"> and
+    strptime("%H:%M").
+    """
+    match = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", (text or "").strip())
+    if not match:
+        return None
+    return f"{int(match.group(1)):02d}:{match.group(2)}"
+
+
 def check_username(username):
     """Check username."""
     if not (config.USERNAME_MIN <= len(username) <= config.USERNAME_MAX) \

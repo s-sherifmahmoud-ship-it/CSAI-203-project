@@ -1,0 +1,12 @@
+# Keep the image small and free of secrets / local state.
+.venv/
+.git/
+.github/
+.env
+SHFT_data/
+__pycache__/
+*.pyc
+*.zip
+*.pdf
+tests/
+docker-compose.yml

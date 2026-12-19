@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS users (
     bmi              DOUBLE,
     failed_attempts  INT NOT NULL DEFAULT 0,
     lock_until       DATETIME(6),
-    streak_criterion VARCHAR(30) NOT NULL DEFAULT 'default'
+    streak_criterion VARCHAR(30) NOT NULL DEFAULT 'default',
+    streak_milestone INT NOT NULL DEFAULT 0
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS targets (

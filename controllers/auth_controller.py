@@ -6,22 +6,24 @@ to show. No SQL and no Flask here (MVC boundary rules). Covers FR-01 to FR-03.
 import config
 from controllers import validation as v
 from controllers.result import Result
-from models.user_profile import DuplicateUsernameError
+from repositories.users import DuplicateUsernameError
 
 GENERIC_LOGIN_ERROR = "Invalid username or password."
 
 
 def _format_remaining(seconds):
+    """Format seconds as 'Xm Ys' for the lockout countdown."""
     return f"{seconds // 60}m {seconds % 60:02d}s"
 
 
 class AuthController:
     """Coordinates registration, login, session and profile screens (FR-01 to FR-03)."""
-    def __init__(self, session, user_model, health_model, calc_service, db):
+    def __init__(self, session, repos, calc, db):
+        """Wire the shared collaborators for the auth screens."""
         self.session = session
-        self.users = user_model
-        self.health = health_model
-        self.calc = calc_service
+        self.users = repos.users
+        self.health = repos.health
+        self.calc = calc
         self.db = db
 
     # FR-01

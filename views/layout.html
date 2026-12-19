@@ -10,15 +10,15 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="{{ url_for('dashboard') if user else url_for('login') }}">SHFT</a>
+    <a class="brand" href="{{ url_for('home.dashboard') if user else url_for('auth.login') }}">SHFT</a>
     {% if user %}
     <nav aria-label="Main">
       {% for endpoint, label in nav_items %}
-      {% set here = request.endpoint == endpoint or (endpoint == 'log_steps' and (request.endpoint or '').startswith('log_')) %}
+      {% set here = request.endpoint == endpoint or (endpoint == 'health.log_steps' and (request.endpoint or '').startswith('health.log_')) %}
       <a href="{{ url_for(endpoint) }}"{% if here %} aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
-    <form class="account" method="post" action="{{ url_for('logout') }}">
+    <form class="account" method="post" action="{{ url_for('auth.logout') }}">
       {{ ui.csrf() }}
       <span>Signed in as {{ user.full_name }}</span>
       <button class="button">Log out</button>
@@ -31,6 +31,7 @@
     {% endfor %}
     {% block content %}{% endblock %}
   </main>
+  <script>window.CSRF = {{ (csrf_token() if user else None) | tojson }};</script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

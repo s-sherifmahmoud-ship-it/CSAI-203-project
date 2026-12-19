@@ -7,7 +7,7 @@
 <section class="panel">
   <h2>Details</h2>
   {{ ui.status(result) }}
-  <form method="post" action="{{ url_for('profile') }}">
+  <form method="post" action="{{ url_for('auth.profile') }}">
     {{ ui.csrf() }}
     <div class="pair">
       {{ ui.field("age", "Age", values.get("age", ""), result, hint="13 to 100", attrs={"inputmode": "numeric"}) }}
@@ -23,7 +23,7 @@
 <section class="panel">
   <h2>Change password</h2>
   {{ ui.status(password_result) }}
-  <form method="post" action="{{ url_for('change_password') }}">
+  <form method="post" action="{{ url_for('auth.change_password') }}">
     {{ ui.csrf() }}
     {{ ui.field("old", "Old password", result=password_result, type="password", attrs={"autocomplete": "current-password"}) }}
     {{ ui.field("new", "New password", result=password_result, type="password", attrs={"autocomplete": "new-password"}) }}

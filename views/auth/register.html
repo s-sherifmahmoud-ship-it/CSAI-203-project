@@ -18,6 +18,6 @@
     {{ ui.field("email", "Email (optional)", form.get("email", ""), result, attrs={"autocomplete": "email"}) }}
     <button class="button primary">Create account</button>
   </form>
-  <p class="switch">Already registered? <a href="{{ url_for('login') }}">Log in</a></p>
+  <p class="switch">Already registered? <a href="{{ url_for('auth.login') }}">Log in</a></p>
 </section>
 {% endblock %}

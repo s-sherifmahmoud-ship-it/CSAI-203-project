@@ -1,0 +1,55 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Achievements{% endblock %}
+{% block content %}
+<h1>Achievements</h1>
+<p class="lead">Consistency and logging streaks, milestones and badges.</p>
+
+<div class="grid-2">
+  <section class="panel tone streaks">
+    <h2>Streaks</h2>
+    <p class="readout">Current streak: <strong>{{ streaks.consistency_current }} days</strong>.
+      Longest: <strong>{{ streaks.consistency_longest }} days</strong>.</p>
+    <p class="readout">Logging streak: <strong>{{ streaks.logging_current }} days</strong>
+      (longest {{ streaks.logging_longest }}).</p>
+    <p class="hint">Milestones announce at {{ streaks.milestones | join(', ') }} days.
+      Last announced: {{ streaks.announced or 'none yet' }}.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Consistency criterion</h2>
+    <p class="hint">Current: {{ streaks.criterion_label }}</p>
+    <form method="post" action="{{ url_for('achievements.criterion') }}">
+      {{ ui.csrf() }}
+      <div class="field">
+        <label for="criterion">Choose the criterion</label>
+        <select id="criterion" name="criterion">
+          {% for key, label in criteria.items() %}
+          <option value="{{ key }}"{% if key == streaks.criterion %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="button primary">Save criterion</button>
+    </form>
+  </section>
+</div>
+
+<section class="panel">
+  <h2>Badge gallery</h2>
+  <ul class="badges">
+    {% for badge in badges %}
+    <li class="badge {{ 'earned' if badge.earned else 'locked' }}">
+      <span class="medal" aria-hidden="true">{{ '★' if badge.earned else '🔒' }}</span>
+      <strong>{{ badge.name }}</strong>
+      {% if badge.earned %}
+      <span class="hint">Earned {{ badge.date_earned }}</span>
+      {% else %}
+      <span class="hint">Unlock: {{ badge.condition }}</span>
+      {% endif %}
+      <span class="hint">{{ badge.description }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="hint">Badges are awarded once and never revoked when records are deleted.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "layout.html" %}
+{% block title %}Charts{% endblock %}
+{% block content %}
+<h1>Progress charts</h1>
+<p class="lead">Choose a metric and a range of 7, 30 or 90 days.</p>
+
+<section class="panel">
+  <form method="get" class="row">
+    <label class="field">Metric
+      <select name="metric">
+        {% for option in metrics %}
+        <option value="{{ option }}"{% if option == metric %} selected{% endif %}>{{ option | capitalize }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="field">Range
+      <select name="range">
+        {% for option in ranges %}
+        <option value="{{ option }}"{% if option == range_days %} selected{% endif %}>{{ option }} days</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="button primary">Show chart</button>
+  </form>
+</section>
+
+<section class="panel">
+  {% if data.svg %}
+  <div id="chart-holder" data-title="{{ metric }}_{{ range_days }}_days">{{ data.svg | safe }}</div>
+  <p class="row">
+    <button class="button" id="save-png">Save as PNG image</button>
+    <span class="hint">Bars fill missing days with zero; dashed lines are your targets.</span>
+  </p>
+  {% else %}
+  <p class="notice warn" role="status">{{ data.message }}</p>
+  {% endif %}
+</section>
+{% endblock %}

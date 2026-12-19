@@ -1,22 +1,25 @@
-"""InsightController: home summary and daily targets (Phase 4 subset).
+"""InsightController: day summary, wellness score and daily targets.
 
-Phase 4 covers FR-10 (customizable daily targets) and a simple 'today at a
-glance' summary used by the Home screen. The full dashboard with the wellness
-score, goals, streaks and challenge (FR-11 to FR-15) is scheduled for the
-final phase. No SQL and no Flask here.
+Covers FR-10 (customizable daily targets), the day summary used by the
+logging screens, and FR-12 (Daily Wellness Score). The dashboard itself
+(FR-13) is assembled by its route from this controller plus the goal,
+progress and challenge controllers. No SQL and no Flask here.
 """
 import config
 from controllers import validation as v
 from controllers.result import Result
+from services.wellness import wellness_score
 
 
 class InsightController:
     """Coordinates the home summary and daily targets (FR-10)."""
-    def __init__(self, session, user_model, health_model, calc_service, db):
+    def __init__(self, session, repos, calc, db):
+        """Wire the shared collaborators for the summary screens."""
         self.session = session
-        self.users = user_model
-        self.health = health_model
-        self.calc = calc_service
+        self.repos = repos
+        self.users = repos.users
+        self.health = repos.health
+        self.calc = calc
         self.db = db
 
     @property
@@ -49,6 +52,25 @@ class InsightController:
                       "status": sleep["status"] if sleep else None},
             "weight": latest,
         })
+
+    # FR-12 wellness score
+    @staticmethod
+    def wellness_of(summary):
+        """Wellness result computed from an existing day summary."""
+        return wellness_score(
+            summary["steps"]["current"], summary["active_minutes"]["current"],
+            summary["water"]["current"], summary["sleep"]["current"],
+            {"steps": summary["steps"]["target"],
+             "active_minutes": summary["active_minutes"]["target"],
+             "water_ml": summary["water"]["target"],
+             "sleep_hours": summary["sleep"]["target"]})
+
+    def get_wellness(self, date_text=None):
+        """Daily wellness score (0-100) with label, breakdown and disclaimer."""
+        day = self.get_day_summary(date_text)
+        if not day.ok:
+            return day
+        return Result(True, data=self.wellness_of(day.data))
 
     # FR-10 targets
     def get_targets(self):

@@ -144,3 +144,53 @@ form + form { margin-top: .75rem; }
 .metric .value { grid-column: 1; margin: 0; }
 .metric .button { grid-column: 2; grid-row: 1 / span 2; }
 .metric .meter, .metric .hint { grid-column: 1 / -1; margin-top: .4rem; }
+
+/* ---- Phase 5 components: dashboard grid, tables, badges, popup ---- */
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; }
+.grid-2 .panel { margin: 0; }
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.date-nav { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.date-nav input[type=date] { max-width: 11rem; }
+.plain-list { margin: .4rem 0; padding-left: 1.2rem; }
+.plain-list li { margin: .3rem 0; }
+.breakdown { font-size: .9rem; margin: .15rem 0; color: var(--ink); }
+.how summary { cursor: pointer; color: var(--brand); font-weight: 600; }
+.tone.wellness { border-top-color: #b4501d; }
+.tone.streaks { border-top-color: #5d4a94; }
+.tone.goals { border-top-color: var(--steps); }
+.chip { display: inline-block; padding: .1rem .6rem; border-radius: 999px;
+  background: #e2e9e6; font-size: .8rem; font-weight: 700; vertical-align: middle; }
+.chip.active { background: #d8ebe2; color: var(--ok); }
+.chip.completed { background: #d8ebe2; color: var(--ok); }
+.chip.expired { background: #f4dede; color: var(--error); }
+.chip.pending { background: #eef3f1; color: var(--muted); }
+.chip.accepted { background: #dce8f8; color: var(--water); }
+.chip.skipped { background: #f4dede; color: var(--error); }
+.chip.missed { background: #f8ecd8; color: #8a5a10; }
+
+.table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.table th, .table td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); }
+.table th { background: #f3f7f5; }
+.table tr:last-child td { border-bottom: 0; }
+.actions { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.actions form { margin: 0; }
+.button.danger { border-color: var(--error); color: var(--error); }
+.button.danger:hover { background: #f4dede; }
+details.inline summary { cursor: pointer; }
+
+.badges { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: .75rem; padding: 0; margin: .75rem 0; }
+.badge { border: 1px solid var(--line); border-radius: 10px; padding: .75rem; background: var(--surface);
+  display: grid; gap: .15rem; }
+.badge .medal { font-size: 1.4rem; }
+.badge.locked { opacity: .75; background: #f3f5f4; }
+.badge.locked .medal { filter: grayscale(1); }
+
+.modal-overlay { position: fixed; inset: 0; background: rgba(10, 30, 26, .55);
+  display: flex; align-items: center; justify-content: center; z-index: 40; }
+.modal { background: var(--surface); border-radius: 12px; padding: 1.25rem 1.5rem;
+  max-width: 24rem; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+.modal h2 { margin-top: 0; }
+.challenge-panel { border-top: 5px solid var(--exercise); }
+.challenge-panel h3 { margin-bottom: .25rem; }
+#chart-holder svg { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }

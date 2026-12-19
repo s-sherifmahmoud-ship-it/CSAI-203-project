@@ -14,6 +14,6 @@
     {% if result %}<p class="notice error" role="alert" data-countdown>{{ result.message }}</p>{% endif %}
     <button class="button primary">Log in</button>
   </form>
-  <p class="switch">New here? <a href="{{ url_for('register') }}">Create an account</a></p>
+  <p class="switch">New here? <a href="{{ url_for('auth.register') }}">Create an account</a></p>
 </section>
 {% endblock %}

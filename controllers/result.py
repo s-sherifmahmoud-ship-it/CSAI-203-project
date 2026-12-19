@@ -19,6 +19,7 @@ class Session:
     """
 
     def __init__(self):
+        """Create an empty session (no user logged in yet)."""
         self.user_id = None
         self.username = None
         self.full_name = None

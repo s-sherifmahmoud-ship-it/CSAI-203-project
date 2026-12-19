@@ -18,7 +18,7 @@
   <input type="hidden" name="{{ name }}" value="{{ form.get(name, '') }}">
   {% endfor %}
   <button class="button primary" name="replace" value="yes">Replace</button>
-  <a href="{{ url_for('log_sleep', date=date) }}">Cancel</a>
+  <a href="{{ url_for('health.log_sleep', date=date) }}">Cancel</a>
 </form>
 {% else %}
 {{ ui.status(result) }}

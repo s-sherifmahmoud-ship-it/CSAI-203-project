@@ -17,7 +17,7 @@
     </div>
     <button class="button primary">Save targets</button>
   </form>
-  <form method="post" action="{{ url_for('reset_targets') }}" data-confirm="Reset all four targets to the defaults?">
+  <form method="post" action="{{ url_for('home.reset_targets') }}" data-confirm="Reset all four targets to the defaults?">
     {{ ui.csrf() }}
     <button class="button">Reset to defaults</button>
   </form>

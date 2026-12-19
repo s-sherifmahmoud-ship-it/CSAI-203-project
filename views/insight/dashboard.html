@@ -1,33 +1,121 @@
 {% extends "layout.html" %}
 {% import "macros.html" as ui %}
-{% block title %}Home{% endblock %}
+{% block title %}Dashboard{% endblock %}
 {% macro row(kind, name, value, goal, percent, page, action, extra=None) %}
 <li class="metric {{ kind }}">
   <h2>{{ name }}</h2>
   <p class="value"><strong>{{ value }}</strong> of {{ goal }}</p>
   <a class="button" href="{{ url_for(page) }}">{{ action }}</a>
   {{ ui.meter(kind, percent, name ~ " against target") }}
-  <p class="hint">{{ percent }}% of today's target{% if extra %}. {{ extra }}{% endif %}</p>
+  <p class="hint">{{ percent }}% of the day's target{% if extra %}. {{ extra }}{% endif %}</p>
 </li>
 {% endmacro %}
 {% block content %}
-<h1>Today at a glance</h1>
-<p class="lead">{{ day.date }}</p>
+<header class="page-head">
+  <h1>Dashboard</h1>
+  <nav class="date-nav" aria-label="Choose a day">
+    <a class="button" href="{{ url_for('home.dashboard', date=prev_date) }}">&larr; Previous</a>
+    <input type="date" value="{{ date.isoformat() }}" min="{{ earliest_date }}" max="{{ today }}"
+           data-goto="{{ url_for('home.dashboard') }}" aria-label="Dashboard date">
+    {% if next_disabled %}
+    <button class="button" disabled>Next &rarr;</button>
+    {% else %}
+    <a class="button" href="{{ url_for('home.dashboard', date=next_date) }}">Next &rarr;</a>
+    {% endif %}
+    {% if date.isoformat() != today %}<a class="button" href="{{ url_for('home.dashboard') }}">Today</a>{% endif %}
+  </nav>
+</header>
+
+<section class="panel challenge-panel">
+  <h2>Today's challenge</h2>
+  {% set ch = challenge.challenge %}
+  <p class="readout"><strong>{{ ch.text }}</strong>
+    <span class="chip">{{ ch.status }}</span></p>
+  <div class="row">
+    {% if ch.status in ('Pending', 'Skipped') %}
+    <form method="post" action="{{ url_for('challenges.accept') }}">{{ ui.csrf() }}
+      <button class="button primary">Accept</button></form>
+    {% endif %}
+    {% if ch.status in ('Pending', 'Accepted') %}
+    <form method="post" action="{{ url_for('challenges.skip') }}">{{ ui.csrf() }}
+      <button class="button">Skip</button></form>
+    {% endif %}
+    {% if ch.status == 'Completed' %}<p class="notice ok" role="status">Completed. Nice work!</p>{% endif %}
+  </div>
+  <h3>Suggestions</h3>
+  <ul class="plain-list">
+    {% for tip in challenge.suggestions %}<li>{{ tip }}</li>{% endfor %}
+  </ul>
+  <p class="hint">{{ challenge.disclaimer }}</p>
+</section>
+
 <ul class="panel metrics">
-  {{ row("steps", "Steps", "{:,}".format(day.steps.current), "{:,}".format(day.steps.target), day.steps.percent, "log_steps", "Log steps") }}
-  {{ row("exercise", "Active minutes", day.active_minutes.current, day.active_minutes.target ~ " min", day.active_minutes.percent, "log_exercise", "Log exercise", "About " ~ day.calories ~ " kcal burned") }}
-  {{ row("water", "Water", "{:,}".format(day.water.current), "{:,}".format(day.water.target) ~ " ml", day.water.percent, "log_water", "Log water") }}
-  {{ row("sleep", "Sleep", day.sleep.current | number, (day.sleep.target | number) ~ " h", day.sleep.percent, "log_sleep", "Log sleep", day.sleep.status) }}
+  {{ row("steps", "Steps", "{:,}".format(day.steps.current), "{:,}".format(day.steps.target), day.steps.percent, "health.log_steps", "Log steps") }}
+  {{ row("exercise", "Active minutes", day.active_minutes.current, day.active_minutes.target ~ " min", day.active_minutes.percent, "health.log_exercise", "Log exercise", "About " ~ day.calories ~ " kcal burned") }}
+  {{ row("water", "Water", "{:,}".format(day.water.current), "{:,}".format(day.water.target) ~ " ml", day.water.percent, "health.log_water", "Log water") }}
+  {{ row("sleep", "Sleep", day.sleep.current | number, (day.sleep.target | number) ~ " h", day.sleep.percent, "health.log_sleep", "Log sleep", day.sleep.status) }}
 </ul>
-<section class="panel tone weight">
-  <h2>Weight</h2>
-  {% if day.weight %}
-  <p class="readout"><strong>{{ day.weight.weight_kg | number }} kg</strong> on {{ day.weight.date }}.
-    {% if day.weight.bmi %}BMI {{ day.weight.bmi | number }} ({{ day.weight.bmi_category }}), a general indicator only.
-    {% else %}Add your height in My profile to see BMI.{% endif %}</p>
-  {% else %}
-  <p class="readout">No weight logged yet.</p>
-  {% endif %}
-  <a class="button" href="{{ url_for('log_weight') }}">Log weight</a>
+
+<div class="grid-2">
+  <section class="panel tone wellness">
+    <h2>Wellness Score: {{ wellness.score }} / 100 ({{ wellness.label }})</h2>
+    {% for line in wellness.breakdown %}<p class="breakdown">{{ line }}</p>{% endfor %}
+    <details class="how">
+      <summary>How is this calculated?</summary>
+      <p class="hint">{{ wellness.disclaimer }}</p>
+    </details>
+    <a class="button" href="{{ url_for('charts.index', metric='wellness', range=7) }}">See wellness chart</a>
+  </section>
+
+  <section class="panel tone streaks">
+    <h2>Streaks</h2>
+    <p class="readout">Current streak: <strong>{{ streaks.consistency_current }} days</strong>.
+      Longest: <strong>{{ streaks.consistency_longest }} days</strong>.</p>
+    <p class="readout">Logging streak: <strong>{{ streaks.logging_current }} days</strong>
+      (longest {{ streaks.logging_longest }}).</p>
+    <p class="hint">Criterion: {{ criterion_label }}.
+      <a href="{{ url_for('achievements.index') }}">Milestones at 3, 7, 14, 30 and 60 days</a>.</p>
+  </section>
+
+  <section class="panel tone goals">
+    <h2>Active goals</h2>
+    {% if goals %}
+    <ul class="plain-list">
+      {% for goal in goals[:4] %}
+      <li><strong>{{ goal.type_label }}</strong> - {{ goal.target_value | number }} {{ goal.unit }}
+        {{ ui.meter("steps", goal.completion_percentage, goal.type_label ~ " progress") }}
+        {{ goal.completion_percentage | round | int }}% complete,
+        {{ goal.days_left }} day(s) left</li>
+      {% endfor %}
+    </ul>
+    <a class="button" href="{{ url_for('goals.index') }}">Manage goals</a>
+    {% else %}
+    <p class="hint">No active goals yet.</p>
+    <a class="button" href="{{ url_for('goals.index') }}">Create a goal</a>
+    {% endif %}
+  </section>
+
+  <section class="panel tone weight">
+    <h2>Weight</h2>
+    {% if day.weight %}
+    <p class="readout"><strong>{{ day.weight.weight_kg | number }} kg</strong> on {{ day.weight.date }}.
+      {% if day.weight.bmi %}BMI {{ day.weight.bmi | number }} ({{ day.weight.bmi_category }}), a general indicator only.
+      {% else %}Add your height in My profile to see BMI.{% endif %}</p>
+    {% else %}
+    <p class="readout">No weight logged yet.</p>
+    {% endif %}
+    <a class="button" href="{{ url_for('health.log_weight') }}">Log weight</a>
+  </section>
+</div>
+
+<section class="panel">
+  <h2>Quick actions</h2>
+  <div class="row">
+    <a class="button" href="{{ url_for('health.log_steps') }}">Log steps</a>
+    <a class="button" href="{{ url_for('health.log_water') }}">Log water</a>
+    <a class="button" href="{{ url_for('health.log_exercise') }}">Log exercise</a>
+    <a class="button" href="{{ url_for('reports.index') }}">Weekly report</a>
+    <a class="button" href="{{ url_for('history.index') }}">History</a>
+  </div>
 </section>
 {% endblock %}

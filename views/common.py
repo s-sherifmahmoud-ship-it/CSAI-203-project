@@ -8,6 +8,7 @@ def login_required(view):
     """Send visitors who are not logged in to the login page."""
     @wraps(view)
     def wrapped(*args, **kwargs):
+        """Redirect to login when the visitor has no session, else run the view."""
         if not g.session.is_logged_in:
             if request.path != "/":
                 flash("Please log in first.", "error")

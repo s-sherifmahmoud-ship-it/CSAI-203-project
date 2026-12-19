@@ -13,11 +13,12 @@ from controllers.result import Result
 
 class HealthController:
     """Validates and coordinates health logging (FR-04 to FR-09)."""
-    def __init__(self, session, user_model, health_model, calc_service, db):
+    def __init__(self, session, repos, calc, db):
+        """Wire the shared collaborators for the logging screens."""
         self.session = session
-        self.users = user_model
-        self.health = health_model
-        self.calc = calc_service
+        self.users = repos.users
+        self.health = repos.health
+        self.calc = calc
         self.db = db
 
     # helpers
@@ -27,9 +28,11 @@ class HealthController:
         return self.session.user_id
 
     def _day_label(self, date, word):
+        """Human label: 'today' when the date is today, otherwise the date."""
         return f"{word} today" if date == v.today_str() else f"{word} on {date}"
 
     def _progress(self, current, target):
+        """Widget progress dict: current, target and percent of target."""
         return {"current": current, "target": target,
                 "percent": self.calc.progress_percent(current, target)}
 
@@ -75,6 +78,7 @@ class HealthController:
         return self.calc.estimate_calories(met, weight, minutes), None
 
     def _validate_session(self, type_name, minutes_text, intensity):
+        """Validate type, duration and intensity; returns (type, minutes, intensity, errors)."""
         errors = {}
         if not self.health.get_exercise_type(type_name or ""):
             errors["type"] = "Please choose an exercise type from the list."
@@ -146,20 +150,10 @@ class HealthController:
         if err:
             return Result(False, err, field_errors={"date": err})
         low, high = config.SLEEP_HOURS_RANGE
-        if mode == "times":
-            try:
-                hours = self.calc.sleep_hours(bed_time, wake_time)
-            except ValueError:
-                err = "Bed time and wake time must be in HH:MM format (for example 23:00)."
-                return Result(False, err, field_errors={"times": err})
-            if not low <= hours <= high:
-                err = f"Total sleep must be between {low:g} and {high:g} hours."
-                return Result(False, err, field_errors={"times": err})
-        else:
-            hours, err = v.parse_float(hours_text, "Sleep hours", low, high)
-            if err:
-                return Result(False, err, field_errors={"hours": err})
-            bed_time = wake_time = None
+        hours, bed_time, wake_time, err = v.parse_sleep(
+            mode, bed_time, wake_time, hours_text, self.calc, low, high)
+        if err:
+            return Result(False, err, field_errors={"times" if mode == "times" else "hours": err})
 
         existing = self.health.get_sleep(self.uid, date)
         if existing and not replace:

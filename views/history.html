@@ -1,0 +1,74 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}History{% endblock %}
+{% block content %}
+<h1>Record history</h1>
+<p class="lead">Filter by type and date range, search exercise sessions by type,
+sort by date, then edit or delete any record.</p>
+
+<section class="panel">
+  <form method="get" class="row">
+    <label class="field">Record type
+      <select name="kind">
+        {% for option in kinds %}
+        <option value="{{ option }}"{% if option == kind %} selected{% endif %}>{{ option | capitalize }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% if kind == 'exercise' %}
+    <label class="field">Exercise type
+      <select name="type">
+        <option value="">All types</option>
+        {% for option in types %}
+        <option value="{{ option }}"{% if filters.get('type') == option %} selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <label class="field">From <input type="date" name="date_from" value="{{ filters.get('date_from', '') }}" min="{{ earliest_date }}"></label>
+    <label class="field">To <input type="date" name="date_to" value="{{ filters.get('date_to', '') }}" max="{{ today }}"></label>
+    <label class="field">Sort
+      <select name="order">
+        <option value="desc"{% if filters.get('order', 'desc') == 'desc' %} selected{% endif %}>Newest first</option>
+        <option value="asc"{% if filters.get('order') == 'asc' %} selected{% endif %}>Oldest first</option>
+      </select>
+    </label>
+    <button class="button primary">Apply</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>{{ kind | capitalize }} records ({{ data.rows | length }})</h2>
+  {% if data.rows %}
+  <table class="table">
+    <thead><tr><th>Date</th><th>Details</th><th></th></tr></thead>
+    <tbody>
+      {% for row in data.rows %}
+      <tr>
+        <td>{{ row.date }}</td>
+        <td>
+          {% if kind == 'steps' %}{{ "{:,}".format(row.value) }} steps
+          {% elif kind == 'exercise' %}{{ row.type }}, {{ row.value }} min, {{ row.intensity }},
+            ~{{ row.calories_burned }} kcal{% if row.note %} ({{ row.note }}){% endif %}
+          {% elif kind == 'water' %}{{ "{:,}".format(row.value) }} ml at {{ row.timestamp[11:16] if row.timestamp else '' }}
+          {% elif kind == 'sleep' %}{{ row.value | number }} h, {{ row.status }}
+          {% else %}{{ row.value | number }} kg{% if row.bmi %}, BMI {{ row.bmi | number }} ({{ row.bmi_category }}){% endif %}
+          {% endif %}
+        </td>
+        <td class="actions">
+          <a class="button" href="{{ url_for('history.edit', kind=kind, record_id=row.id) }}">Edit</a>
+          <form method="post" action="{{ url_for('history.delete', kind=kind, record_id=row.id) }}"
+                data-confirm="Delete this {{ kind }} record? This cannot be undone.">
+            {{ ui.csrf() }}
+            <button class="button danger">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="hint">No {{ kind }} records match these filters.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,28 @@
+# Local development services for the Smart Health and Fitness Tracker.
+#
+#   docker compose up -d db     # start MySQL for local runs and tests
+#
+# The app itself runs on the host (python main.py) or in the image built
+# from the Dockerfile. Credentials come from .env (copy .env.example) -
+# nothing is hard-coded here.
+services:
+  db:
+    image: mysql:8.4
+    container_name: shft-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Copy .env.example to .env and set MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${SHFT_MYSQL_DATABASE:-shft}
+      MYSQL_USER: ${SHFT_MYSQL_USER:-shft}
+      MYSQL_PASSWORD: ${SHFT_MYSQL_PASSWORD:?Copy .env.example to .env and set SHFT_MYSQL_PASSWORD}
+    ports:
+      - "${SHFT_MYSQL_PORT:-3306}:3306"
+    volumes:
+      - shft-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  shft-db-data:

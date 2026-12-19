@@ -1,0 +1,63 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Goals{% endblock %}
+{% block content %}
+<h1>Fitness goals</h1>
+<p class="lead">Longer-term goals with a target and a deadline. Progress is
+recomputed every time you save a related record.</p>
+
+<section class="panel">
+  <h2>Create a goal</h2>
+  {{ ui.status(result) }}
+  <form method="post">
+    {{ ui.csrf() }}
+    <div class="pair">
+      {{ ui.select("goal_type", "Goal type", goal_types, form.get("goal_type", "weight"), result, blank="Choose a type") }}
+      {{ ui.field("target", "Target value", form.get("target", ""), result, hint="For example 70 kg, 150 min/week, 100000 steps, 8 h/night", attrs={"inputmode": "decimal"}) }}
+    </div>
+    {{ ui.field("deadline", "Deadline", form.get("deadline", ""), result, type="date", hint="A date in the future", attrs={"min": today}) }}
+    <button class="button primary">Create goal</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Your goals</h2>
+  {% if goals %}
+  <table class="table">
+    <thead><tr><th>Goal</th><th>Target</th><th>Progress</th><th>Deadline</th>
+      <th>Status</th><th></th></tr></thead>
+    <tbody>
+      {% for goal in goals %}
+      <tr>
+        <td>{{ goal.type_label }}</td>
+        <td>{{ goal.target_value | number }} {{ goal.unit }}</td>
+        <td>{{ ui.meter("steps", goal.completion_percentage, goal.type_label ~ " progress") }}
+          {{ goal.completion_percentage | round | int }}%</td>
+        <td>{{ goal.deadline }} ({{ goal.days_left }} d)</td>
+        <td><span class="chip {{ goal.status | lower }}">{{ goal.status }}</span></td>
+        <td class="actions">
+          <details class="inline">
+            <summary class="button">Edit</summary>
+            <form method="post" action="{{ url_for('goals.edit', goal_id=goal.goal_id) }}">
+              {{ ui.csrf() }}
+              {{ ui.select("goal_type", "Type", goal_types, goal.goal_type, None) }}
+              {{ ui.field("target", "Target", goal.target_value | number, None, attrs={"inputmode": "decimal"}) }}
+              {{ ui.field("deadline", "Deadline", goal.deadline, None, type="date", attrs={"min": today}) }}
+              <button class="button primary">Save</button>
+            </form>
+          </details>
+          <form method="post" action="{{ url_for('goals.delete', goal_id=goal.goal_id) }}"
+                data-confirm="Delete this goal?">
+            {{ ui.csrf() }}
+            <button class="button danger">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="hint">No goals yet. Create one above to start tracking longer-term progress.</p>
+  {% endif %}
+</section>
+{% endblock %}

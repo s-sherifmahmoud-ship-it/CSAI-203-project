@@ -1,0 +1,94 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Reminders{% endblock %}
+{% block content %}
+<h1>Reminders</h1>
+<p class="lead">While a page is open, due reminders pop up automatically
+every {{ remind_seconds }} seconds. Missed while closed are listed below.</p>
+
+{% if data.missed %}
+<section class="panel missed-list">
+  <h2>Missed</h2>
+  <ul class="plain-list">
+    {% for reminder in data.missed %}
+    <li><span class="chip missed">Missed</span>
+      <strong>{{ reminder.title }}</strong> ({{ reminder.time_of_day }},
+      {{ reminder.repeat_days }}, {{ reminder.category }})</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>{% if edit_id %}Edit reminder{% else %}New reminder{% endif %}</h2>
+  {{ ui.status(result) }}
+  <form method="post"{% if edit_id %} action="{{ url_for('reminders.edit', reminder_id=edit_id) }}"{% endif %}>
+    {{ ui.csrf() }}
+    {% set rtitle = edit_reminder.title if edit_reminder else form.get('title', '') %}
+    {% set rtime = edit_reminder.time_of_day if edit_reminder else form.get('time_of_day', '') %}
+    {% set rrepeat = edit_reminder.repeat_days if edit_reminder else form.get('repeat_days', 'Daily') %}
+    {% set rcat = edit_reminder.category if edit_reminder else form.get('category', 'Water') %}
+    <div class="pair">
+      {{ ui.field("title", "Title", rtitle, result, hint="Up to 100 characters", attrs={"maxlength": 100}) }}
+      {{ ui.field("time_of_day", "Time of day", rtime, result, type="time") }}
+    </div>
+    <div class="pair">
+      <fieldset class="field">
+        <legend>Repeat</legend>
+        <label><input type="radio" name="repeat_choice" value="Daily"
+          {% if rrepeat == 'Daily' %} checked{% endif %} data-repeat-select> Daily</label>
+        <label><input type="radio" name="repeat_choice" value="weekdays"
+          {% if rrepeat != 'Daily' %} checked{% endif %} data-repeat-select>
+          Selected weekdays</label>
+        <div class="row" id="weekday-box"{% if rrepeat == 'Daily' %} hidden{% endif %}>
+          {% for day in weekdays %}
+          <label><input type="checkbox" name="weekday" value="{{ day }}"
+            {% if day in rrepeat.split(',') %} checked{% endif %}> {{ day }}</label>
+          {% endfor %}
+        </div>
+        {% if result and result.field_errors.get('repeat_days') %}
+        <p class="field-error">{{ result.field_errors['repeat_days'] }}</p>{% endif %}
+      </fieldset>
+      {{ ui.select("category", "Category", categories, rcat, result) }}
+    </div>
+    <button class="button primary">{% if edit_id %}Save reminder{% else %}Add reminder{% endif %}</button>
+    {% if edit_id %}<a class="button" href="{{ url_for('reminders.index') }}">Cancel</a>{% endif %}
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Your reminders</h2>
+  {% if data.reminders %}
+  <table class="table">
+    <thead><tr><th>Title</th><th>Time</th><th>Repeat</th><th>Category</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      {% for reminder in data.reminders %}
+      <tr>
+        <td>{{ reminder.title }}</td>
+        <td>{{ reminder.time_of_day }}</td>
+        <td>{{ reminder.repeat_label }}</td>
+        <td>{{ reminder.category }}</td>
+        <td>
+          <form method="post" action="{{ url_for('reminders.toggle', reminder_id=reminder.reminder_id) }}">
+            {{ ui.csrf() }}
+            <input type="hidden" name="enabled" value="{{ '0' if reminder.is_enabled else '1' }}">
+            <button class="button">{{ 'Disable' if reminder.is_enabled else 'Enable' }}</button>
+          </form>
+        </td>
+        <td class="actions">
+          <a class="button" href="{{ url_for('reminders.index', edit=reminder.reminder_id) }}">Edit</a>
+          <form method="post" action="{{ url_for('reminders.delete', reminder_id=reminder.reminder_id) }}"
+                data-confirm="Delete this reminder?">
+            {{ ui.csrf() }}
+            <button class="button danger">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="hint">No reminders yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

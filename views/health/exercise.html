@@ -7,7 +7,7 @@
 <p class="readout"><strong>{{ summary.active_minutes.current }}</strong> of {{ summary.active_minutes.target }} active minutes on {{ date }}, about {{ summary.calories }} kcal burned</p>
 {{ ui.meter("exercise", summary.active_minutes.percent, "Active minutes against target") }}
 {{ ui.status(result) }}
-{% if result and result.data.get('needs_profile') %}<p><a href="{{ url_for('profile') }}">Add your weight in My profile</a></p>{% endif %}
+{% if result and result.data.get('needs_profile') %}<p><a href="{{ url_for('auth.profile') }}">Add your weight in My profile</a></p>{% endif %}
 <form method="post">
   {{ ui.csrf() }}
   {{ ui.date_field(date_value, today, earliest_date, result) }}
