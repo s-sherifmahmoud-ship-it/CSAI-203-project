@@ -51,8 +51,8 @@ jobs:
 
       - name: Unit tests (12 scripts, real MySQL)
         run: |
-          python -m unittest discover -s tests -v > test-output.txt 2>&1
-          status=$?
+          status=0
+          python -m unittest discover -s tests -v > test-output.txt 2>&1 || status=$?
           tail -30 test-output.txt
           if [ "$status" -ne 0 ]; then
             # Surface failures as annotations (readable without log access).
