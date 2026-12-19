@@ -64,19 +64,11 @@ jobs:
               | while IFS= read -r line; do
                   printf '::error::%s\n' "$line"
                 done
-            python3 - <<'PY'
-          import pathlib
-          text = pathlib.Path("test-output.txt").read_text(errors="replace")
-          sep = "=" * 70
-          blocks = [b for b in text.split(sep)
-                    if b.strip().startswith(("FAIL:", "ERROR:"))]
-          for block in blocks[:6]:
-              msg = " ".join(block.split()).replace("::", " - ")[:3500]
-              print(f"::error title=Failure detail::{msg}")
-          if not blocks:
-              tail = " ".join(text.splitlines()[-40:])[:3500]
-              print(f"::error title=Output tail::{tail}")
-          PY
+            grep -E "^(AssertionError|[A-Za-z_.]*(Error|Exception)): " \
+              test-output.txt | head -12 \
+              | while IFS= read -r line; do
+                  printf '::error title=Why::%s\n' "${line:0:2000}"
+                done
           fi
           exit "$status"
 
