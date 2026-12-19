@@ -28,6 +28,7 @@ class InsightController:
         return self.session.user_id
 
     # home summary
+    # FR-10: Customizable Daily Targets
     def get_day_summary(self, date_text=None):
         """Get day summary."""
         date, err = v.parse_date(date_text)
@@ -77,6 +78,7 @@ class InsightController:
         """Get targets."""
         return self.users.get_targets(self.uid)
 
+    # FR-10: Customizable Daily Targets
     def save_targets(self, steps_text, minutes_text, water_text, sleep_text):
         """Check the four targets and save them from today on."""
         limits = config.TARGET_LIMITS

@@ -9,16 +9,16 @@ this repository.
 
 | Req | Requirement (short) | Implemented in | Verified by |
 |-----|---------------------|----------------|-------------|
-| FR-01 | User registration with validation | `controllers/auth_controller.py::register`, `controllers/routes/auth.py` | `tests/test_auth_security.py::test_register_creates_account_with_default_targets`, `test_invalid_registration_names_each_field` |
-| FR-02 | Login / logout, generic errors | `controllers/auth_controller.py::login` | `test_wrong_password_shows_generic_error`, `test_sql_injection_strings_fail_to_log_in` |
-| FR-03 | Profile view / edit (age, gender, height, weight, activity) + BMI | `auth_controller.py::profile`, `services/analytics.py::calculate_bmi` | `test_invalid_registration_names_each_field`, `tests/test_calculations.py::BmiTests` |
-| FR-04 | Daily steps log (replace / add) | `health_controller.py::save_steps`, `routes/health.py` | `tests/test_history.py::test_edit_steps_with_same_validation`, `tests/test_dashboard.py` |
-| FR-05 | Exercise log with MET calories | `health_controller.py::save_exercise`, `services/analytics.py::estimate_calories` | `tests/test_calculations.py::CalorieTests` |
-| FR-06 | Water log with quick add | `health_controller.py::save_water` | `tests/test_database_reliability.py::test_hundred_saved_records_match_input` |
-| FR-07 | Sleep log (times or hours) | `health_controller.py::save_sleep`, `validation.parse_sleep` | `tests/test_validation.py::SleepParsingTests` |
-| FR-08 | Weight log + classification | `health_controller.py::save_weight`, `classify_sleep` | `tests/test_calculations.py::SleepRuleTests`, `BmiTests` |
-| FR-09 | Profile with BMI category | `auth_controller.py::profile`, `bmi_category` | `tests/test_calculations.py::BmiTests` |
-| FR-10 | Daily summary + targets | `insight_controller.py`, `routes/home.py` | `tests/test_dashboard.py` |
+| FR-01 | User Registration | `controllers/auth_controller.py::register`, `controllers/routes/auth.py` | `tests/test_auth_security.py::test_register_creates_account_with_default_targets`, `test_invalid_registration_names_each_field` |
+| FR-02 | Secure Login and Logout | `controllers/auth_controller.py::login` | `test_wrong_password_shows_generic_error`, `test_sql_injection_strings_fail_to_log_in` |
+| FR-03 | Profile Management (age, gender, height, weight, activity) | `auth_controller.py::get_profile`, `update_profile`, `controllers/routes/auth.py` | `tests/test_auth_security.py::test_invalid_profile_values_are_rejected` |
+| FR-04 | Daily Step Logging (replace / add) | `health_controller.py::save_steps`, `routes/health.py` | `tests/test_history.py::test_edit_steps_with_same_validation`, `tests/test_dashboard.py` |
+| FR-05 | Exercise Session Logging | `health_controller.py::save_exercise`, `routes/health.py` | `tests/test_history.py::test_exercise_edit_recalculates_calories` |
+| FR-06 | Calorie Expenditure Estimation (MET) | `services/analytics.py::estimate_calories`, `health_controller.py::save_exercise` | `tests/test_calculations.py::CalorieTests` |
+| FR-07 | Water Intake Tracking | `health_controller.py::save_water` | `tests/test_database_reliability.py::test_hundred_saved_records_match_input` |
+| FR-08 | Sleep Duration Logging (times or hours) | `health_controller.py::save_sleep`, `validation.parse_sleep` | `tests/test_validation.py::SleepParsingTests`, `tests/test_calculations.py::SleepRuleTests` |
+| FR-09 | Weight Tracking and BMI Calculation | `health_controller.py::save_weight`, `services/analytics.py::calculate_bmi`, `bmi_category` | `tests/test_calculations.py::BmiTests` |
+| FR-10 | Customizable Daily Targets (and day summary) | `insight_controller.py::save_targets`, `get_day_summary`, `routes/home.py` | `tests/test_dashboard.py` |
 | FR-11 | Goals: CRUD, % complete, Completed/Expired | `goal_controller.py`, `services/goals.py` | `tests/test_goals.py` (12 tests) |
 | FR-12 | Wellness Score 0-100 (30/25/20/25) | `services/wellness.py` | `tests/test_wellness.py` (11 tests) |
 | FR-13 | Main dashboard | `routes/home.py`, `views/insight/dashboard.html` | `tests/test_dashboard.py` |

@@ -41,6 +41,7 @@ class ProgressController(BaseController):
         }
 
     # FR-18 streaks
+    # FR-18: Streak Tracking and Progress Milestones (3/7/14/30/60)
     def streak_report(self, today=None, context=None):
         """Current and longest consistency/logging streaks."""
         today = today or date.today()
@@ -73,6 +74,7 @@ class ProgressController(BaseController):
         return report, messages
 
     # FR-19 badges
+    # FR-19: Achievement Badges (7 rules, awarded once)
     def award_badges(self, today, context, streaks):
         """Award every newly satisfied badge rule exactly once."""
         if context is None:

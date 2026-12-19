@@ -15,7 +15,8 @@ for the CSAI-203 course project (Phase 5 deliverable).
 - Profile with age, gender, height, weight, activity level and BMI
   category (FR-03, FR-09)
 - Daily logs: steps (replace/add), exercise with MET-based calories,
-  water with quick-add, sleep (bed/wake times or hours), weight (FR-04 – FR-08)
+  water with quick-add, sleep (bed/wake times or hours), weight and BMI
+  (FR-04 – FR-09; calorie estimation is FR-06)
 - Daily summary with targets, progress bars and the Daily Wellness
   Score (fixed weights 30 / 25 / 20 / 25) (FR-10, FR-12)
 

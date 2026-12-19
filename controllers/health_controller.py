@@ -37,6 +37,7 @@ class HealthController:
                 "percent": self.calc.progress_percent(current, target)}
 
     # FR-04 steps
+    # FR-04: Daily Step Logging
     def save_steps(self, date_text, steps_text, mode=None):
         """mode: None (ask if a record exists), 'replace' or 'add'."""
         date, err = v.parse_date(date_text)
@@ -89,6 +90,7 @@ class HealthController:
             errors["intensity"] = "Intensity must be Light, Moderate or Vigorous."
         return minutes, errors
 
+    # FR-05: Exercise Session Logging
     def save_exercise(self, date_text, type_name, minutes_text, intensity, note=""):
         """Save exercise."""
         date, err = v.parse_date(date_text)
@@ -125,6 +127,7 @@ class HealthController:
                       data={"calories": kcal})
 
     # FR-07 water
+    # FR-07: Water Intake Tracking
     def save_water(self, date_text, amount_text):
         """Save water."""
         date, err = v.parse_date(date_text)
@@ -144,6 +147,7 @@ class HealthController:
         return Result(True, message, data=progress)
 
     # FR-08 sleep
+    # FR-08: Sleep Duration Logging
     def save_sleep(self, date_text, mode, bed_time="", wake_time="", hours_text="", replace=False):
         """mode: 'times' (bed + wake) or 'hours'. replace=True overwrites an existing record."""
         date, err = v.parse_date(date_text)
@@ -176,6 +180,7 @@ class HealthController:
         return {**latest, "change": round(latest["weight_kg"] - first["weight_kg"], 1),
                 "since": first["date"]}
 
+    # FR-09: Weight Tracking and BMI Calculation
     def save_weight(self, date_text, weight_text):
         """Save weight."""
         date, err = v.parse_date(date_text)

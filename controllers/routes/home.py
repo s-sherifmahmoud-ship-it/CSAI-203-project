@@ -27,6 +27,7 @@ def _dashboard_date():
     return date.fromisoformat(day)
 
 
+# FR-13: Daily Summary Dashboard
 @bp.route("/", endpoint="dashboard")
 @login_required
 def dashboard():

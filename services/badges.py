@@ -33,6 +33,7 @@ def longest_run(dates):
     return best
 
 
+# FR-19: Achievement Badges (7 rules, awarded once)
 def evaluate(facts):
     """Return the badge condition keys satisfied by ``facts``.
 

@@ -65,6 +65,7 @@ def logging_predicate(_key, _facts):
     return True
 
 
+# FR-18: Streak Tracking and Progress Milestones (3/7/14/30/60)
 def compute_streaks(day_facts, record_dates, today, criterion):
     """Current and longest values for both streaks in one call.
 

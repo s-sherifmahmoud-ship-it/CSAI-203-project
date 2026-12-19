@@ -13,6 +13,7 @@ from controllers.result import Result
 from services.reports import build_report, days_between
 
 
+# FR-14: Weekly and Monthly Progress Reports
 class ReportController(BaseController):
     """Generate on-screen and downloadable progress reports (FR-14)."""
 

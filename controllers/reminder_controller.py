@@ -15,6 +15,7 @@ from controllers.result import Result
 TIME_FORMAT = "%H:%M"
 
 
+# FR-17: Custom Reminders (24 h clock, repeats, 30 s poll)
 class ReminderController(BaseController):
     """Create, edit, trigger and snooze reminders (FR-17)."""
 

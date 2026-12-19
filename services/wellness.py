@@ -28,6 +28,7 @@ def score_label(score):
     return config.WELLNESS_BANDS[-1][1]
 
 
+# FR-12: Daily Wellness Score (0-100, fixed weights 30/25/20/25)
 def wellness_score(steps, active_minutes, water_ml, sleep_hours, targets):
     """Compute the full wellness result for one day.
 

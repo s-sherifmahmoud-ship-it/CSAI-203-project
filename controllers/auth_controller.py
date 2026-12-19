@@ -27,6 +27,7 @@ class AuthController:
         self.db = db
 
     # FR-01
+    # FR-01: User Registration
     def register(self, username, password, confirm, full_name, email=""):
         """Register."""
         username, full_name, email = username.strip(), full_name.strip(), email.strip()
@@ -51,6 +52,7 @@ class AuthController:
         return Result(True, "Account created. Please log in.", data={"username": username})
 
     # FR-02
+    # FR-02: Secure Login and Logout
     def login(self, username, password):
         """Login."""
         username = username.strip()
@@ -73,10 +75,12 @@ class AuthController:
         return Result(True, "You have been logged out.")
 
     # FR-03
+    # FR-03: Profile Management
     def get_profile(self):
         """Get profile."""
         return self.users.get_profile(self.session.user_id)
 
+    # FR-03: Profile Management
     def update_profile(self, age, gender, height, weight, activity_level):
         """Check the profile form, save it and recalculate BMI."""
         uid = self.session.user_id

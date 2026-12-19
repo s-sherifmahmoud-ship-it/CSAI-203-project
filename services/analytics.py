@@ -26,6 +26,7 @@ class CalculationService:
             raise ValueError(f"Unknown intensity: {intensity!r}")
         return float(exercise_type[_MET_COLUMN[intensity]])
 
+    # FR-06: Calorie Expenditure Estimation
     @staticmethod
     def estimate_calories(met, weight_kg, duration_minutes):
         """calories = MET x weight (kg) x duration (hours), rounded to a whole number."""
@@ -42,6 +43,7 @@ class CalculationService:
         height_m = height_cm / 100.0
         return round(weight_kg / (height_m ** 2), 1)
 
+    # FR-09: Weight Tracking and BMI Calculation
     @staticmethod
     def bmi_category(bmi):
         """Standard adult category (WHO thresholds)."""

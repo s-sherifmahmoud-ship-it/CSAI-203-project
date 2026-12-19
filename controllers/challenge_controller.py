@@ -15,6 +15,7 @@ SUGGESTION_DISCLAIMER = ("Suggestions are general wellness guidance, "
                          "not medical advice.")
 
 
+# FR-20: Personalized Daily Challenge and Activity Suggestions
 class ChallengeController(BaseController):
     """Ensure, accept, skip and evaluate the daily challenge (FR-20)."""
 

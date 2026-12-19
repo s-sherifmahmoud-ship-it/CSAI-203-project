@@ -12,6 +12,7 @@ from controllers.result import Result
 from services.goals import goal_percent, goal_status
 
 
+# FR-11: Fitness Goal Management and Completion Percentage
 class GoalController(BaseController):
     """Create, edit, delete and recompute longer-term goals (FR-11)."""
 

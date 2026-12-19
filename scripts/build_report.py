@@ -187,26 +187,28 @@ def build():
           "requirement) kept in REQUIREMENTS_TRACEABILITY.md."),
     ]
     fr_rows = [
-        ["FR-01/02", "Registration, login/logout, generic errors, 5-attempt "
-         "lockout", "test_auth_security.py"],
-        ["FR-03/09", "Profile (age, gender, height, weight, activity) + BMI "
-         "category", "test_auth_security, test_calculations"],
-        ["FR-04-08", "Daily logs: steps, exercise (MET kcal), water, sleep, "
-         "weight", "test_history, test_validation, test_calculations"],
-        ["FR-10/12", "Daily targets/summary and 0-100 Wellness Score "
-         "(30/25/20/25)", "test_dashboard, test_wellness"],
-        ["FR-11", "Goals CRUD, completion %, Completed / Expired states",
-         "test_goals.py (12 tests)"],
-        ["FR-13", "Main dashboard with widgets, date navigation, refresh",
-         "test_dashboard.py"],
-        ["FR-14/15", "Weekly/monthly reports + .txt export; SVG charts "
-         "7/30/90 days", "test_reports_charts.py (15 tests)"],
-        ["FR-16", "History list, filter, search, sort, edit, delete",
-         "test_history.py (8 tests)"],
-        ["FR-17", "Reminders: 24 h clock, repeats, 30 s poll, Done/Snooze",
-         "test_reminders.py (10 tests)"],
-        ["FR-18/19", "Streaks with milestones 3/7/14/30/60; seven badges",
-         "test_streaks_badges.py (25 tests)"],
+        ["FR-01/02", "User Registration; Secure Login and Logout with "
+         "5-attempt lockout", "test_auth_security.py"],
+        ["FR-03", "Profile Management (age, gender, height, weight, "
+         "activity)", "test_auth_security.py"],
+        ["FR-04-09", "Daily logs: steps (04), exercise (05), calorie "
+         "estimation - MET (06), water (07), sleep (08), weight + BMI (09)",
+         "test_history, test_validation, test_calculations"],
+        ["FR-10/12", "Customizable Daily Targets + summary; 0-100 Wellness "
+         "Score (30/25/20/25)", "test_dashboard, test_wellness"],
+        ["FR-11", "Fitness Goal Management, completion %, Completed / "
+         "Expired states", "test_goals.py (12 tests)"],
+        ["FR-13", "Daily Summary Dashboard with widgets, date navigation, "
+         "refresh", "test_dashboard.py"],
+        ["FR-14/15", "Weekly/monthly progress reports + .txt export; "
+         "progress charts 7/30/90 days (SVG)",
+         "test_reports_charts.py (15 tests)"],
+        ["FR-16", "Record History, Editing, and Deletion (filter, search, "
+         "sort)", "test_history.py (8 tests)"],
+        ["FR-17", "Custom Reminders: 24 h clock, repeats, 30 s poll, "
+         "Done/Snooze", "test_reminders.py (10 tests)"],
+        ["FR-18/19", "Streak Tracking with milestones 3/7/14/30/60; "
+         "Achievement Badges (7)", "test_streaks_badges.py (25 tests)"],
         ["FR-20", "Daily challenge from 7-day averages + up to 3 "
          "suggestions", "test_challenges.py (18 tests)"],
     ]
@@ -364,7 +366,7 @@ def build():
     ]
     feature_rows = [
         ["Log health", "/log/steps, /log/exercise, /log/water, /log/sleep, "
-         "/log/weight", "FR-04-08 daily records with validation"],
+         "/log/weight", "FR-04-09 daily records with validation"],
         ["Dashboard", "/", "FR-13 widgets, Wellness Score (FR-12), streaks, "
          "challenge, date navigation"],
         ["Goals", "/goals", "FR-11 create/edit/delete with live completion %"],

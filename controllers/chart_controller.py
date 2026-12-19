@@ -20,6 +20,7 @@ BAR_METRICS = {"steps": ("Steps", "#2f7d4a"), "water": ("Water (ml)", "#1f66c1")
 AGGREGATE_KEYS = {"steps": "steps", "water": "water_ml", "sleep": "sleep_hours"}
 
 
+# FR-15: Progress Charts (7 / 30 / 90 days, server-side SVG)
 class ChartController(BaseController):
     """Render one labelled progress chart as inline SVG (FR-15)."""
 

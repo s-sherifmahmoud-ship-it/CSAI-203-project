@@ -13,6 +13,7 @@ from db_manager import DuplicateKeyError
 KINDS = ("steps", "exercise", "water", "sleep", "weight")
 
 
+# FR-16: Record History, Editing, and Deletion
 class HistoryController(BaseController):
     """Filter, edit and delete the logged-in user's records (FR-16)."""
 
