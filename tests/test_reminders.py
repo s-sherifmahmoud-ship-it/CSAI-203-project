@@ -111,7 +111,7 @@ class ReminderFlowTests(BaseDbTest):
             after = repos.reminders.get_reminder(uid, first["reminder_id"])
             self.assertEqual(after["title"], "First edited")
             self.assertEqual(after["time_of_day"], "06:45")
-            self.assertEqual(after["is_enabled"], 1)
+            self.assertEqual(after["is_enabled"], 0)   # edit keeps state, no re-enable
             self.assertEqual(after["repeat_days"], "Mon,Tue,Wed,Thu,Fri")
         finally:
             db.close()

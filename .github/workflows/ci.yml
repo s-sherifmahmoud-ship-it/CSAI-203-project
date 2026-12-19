@@ -56,19 +56,27 @@ jobs:
           tail -30 test-output.txt
           if [ "$status" -ne 0 ]; then
             # Surface failures as annotations (readable without log access).
-            grep -E "^(FAIL|ERROR): " test-output.txt | head -20 \
+            grep -m 20 -E "^(FAIL|ERROR): " test-output.txt \
               | while IFS= read -r line; do
                   printf '::error title=Test failure::%s\n' "$line"
                 done
-            grep -E "^Ran [0-9]+ tests|^FAILED \(" test-output.txt \
+            grep -m 5 -E "^Ran [0-9]+ tests|^FAILED \(" test-output.txt \
               | while IFS= read -r line; do
                   printf '::error::%s\n' "$line"
                 done
-            grep -E "^(AssertionError|[A-Za-z_.]*(Error|Exception)): " \
-              test-output.txt | head -12 \
+            grep -m 15 -E "^(AssertionError|[A-Za-z_.]*(Error|Exception)): " \
+              test-output.txt \
               | while IFS= read -r line; do
                   printf '::error title=Why::%s\n' "${line:0:2000}"
                 done
+            awk '
+              function emit() { if (buf != "") print "::error title=Trace::" substr(buf, 1, 2400); buf = "" }
+              /^(FAIL|ERROR): / { emit(); buf = $0; keep = 1; next }
+              /^={10,}/ { emit(); keep = 0; next }
+              keep && /^-{10,}/ { next }
+              keep { line = $0; gsub(/^[ \t]+/, "", line); if (line != "") buf = buf " >> " line }
+              END { emit() }
+            ' test-output.txt
           fi
           exit "$status"
 
