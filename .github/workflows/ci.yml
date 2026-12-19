@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    name: Unit tests + NFR-05 code quality
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-pw
+          MYSQL_DATABASE: shft_test
+          MYSQL_USER: shft
+          MYSQL_PASSWORD: ci-shft-pw
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -pci-root-pw --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+
+    env:
+      SHFT_MYSQL_HOST: 127.0.0.1
+      SHFT_MYSQL_PORT: "3306"
+      SHFT_MYSQL_USER: shft
+      SHFT_MYSQL_PASSWORD: ci-shft-pw
+      SHFT_MYSQL_DATABASE: shft_test
+      SHFT_TEST_DATABASE: shft_test
+      SHFT_DATA_DIR: ${{ runner.temp }}/shft_data
+      SHFT_SECRET_KEY: ci-only-not-a-secret
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: NFR-05 code quality (modules, docstrings, size, test depth)
+        run: python scripts/code_quality.py
+
+      - name: Unit tests (12 scripts, real MySQL)
+        run: python -m unittest discover -s tests -v
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the application image
+        run: docker build -t shft:ci .
