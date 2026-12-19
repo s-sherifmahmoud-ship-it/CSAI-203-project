@@ -9,6 +9,16 @@ jobs:
     name: Unit tests + NFR-05 code quality
     runs-on: ubuntu-latest
 
+    env:
+      SHFT_MYSQL_HOST: 127.0.0.1
+      SHFT_MYSQL_PORT: "3306"
+      SHFT_MYSQL_USER: shft
+      SHFT_MYSQL_PASSWORD: ci-shft-pw
+      SHFT_MYSQL_DATABASE: shft_test
+      SHFT_TEST_DATABASE: shft_test
+      SHFT_DATA_DIR: ${{ runner.temp }}/shft_data
+      SHFT_SECRET_KEY: ci-only-not-a-secret
+
     services:
       mysql:
         image: mysql:8.4
@@ -24,16 +34,6 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=30
-
-    env:
-      SHFT_MYSQL_HOST: 127.0.0.1
-      SHFT_MYSQL_PORT: "3306"
-      SHFT_MYSQL_USER: shft
-      SHFT_MYSQL_PASSWORD: ci-shft-pw
-      SHFT_MYSQL_DATABASE: shft_test
-      SHFT_TEST_DATABASE: shft_test
-      SHFT_DATA_DIR: ${{ runner.temp }}/shft_data
-      SHFT_SECRET_KEY: ci-only-not-a-secret
 
     steps:
       - uses: actions/checkout@v4
