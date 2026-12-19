@@ -39,8 +39,8 @@ class HistoryBrowseTests(BaseDbTest):
         empty = self.get("/history", kind="steps", date_from="2000-01-01",
                          date_to="2000-01-05")
         self.assertIn(b"No steps records match", empty.data)
-        bad = self.get("/history", kind="steps", date_from="2026-12-31",
-                       date_to="2026-01-01")
+        bad = self.get("/history", kind="steps", date_from="2026-06-01",
+                       date_to="2026-01-01")   # both valid, start after end
         self.assertIn(b"Start date must be on or before", bad.data)
 
     def test_exercise_search_by_type_and_sorting(self):
@@ -139,7 +139,7 @@ class HistoryEditDeleteTests(BaseDbTest):
         self.post(f"/history/steps/{step_id}",
                   {"date": date.today().isoformat(), "steps": "1000"})
         page = self.get("/")
-        self.assertIn(b"1,000 of 8,000", page.data)   # dashboard refreshed
+        self.assertIn(b"<strong>1,000</strong> of 8,000", page.data)
 
 
 class SavePerformanceTests(BaseDbTest):

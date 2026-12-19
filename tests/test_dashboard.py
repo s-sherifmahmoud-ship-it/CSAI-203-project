@@ -42,16 +42,16 @@ class DashboardContentTests(BaseDbTest):
         self.signup_and_login("alice")
         self.post("/log/steps", {"date": "", "steps": "4000"})   # 4000/8000
         page = self.get("/")
-        self.assertIn(b"4,000 of 8,000", page.data)
+        self.assertIn(b"<strong>4,000</strong> of 8,000", page.data)
         self.assertIn(b"50% of the day&#39;s target", page.data)
 
     def test_widgets_refresh_after_a_record_changes(self):
         self.signup_and_login("alice")
         before = self.get("/")
-        self.assertNotIn(b"1,750 of 2,000", before.data)
+        self.assertNotIn(b"<strong>1,750</strong> of 2,000", before.data)
         self.post("/log/water", {"date": "", "amount": "1750"})
         after = self.get("/")
-        self.assertIn(b"1,750 of 2,000", after.data)
+        self.assertIn(b"<strong>1,750</strong> of 2,000", after.data)
 
     def test_wellness_breakdown_and_disclaimer_shown(self):
         self.signup_and_login("alice")
