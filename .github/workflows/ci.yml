@@ -16,7 +16,7 @@ jobs:
       SHFT_MYSQL_PASSWORD: ci-shft-pw
       SHFT_MYSQL_DATABASE: shft_test
       SHFT_TEST_DATABASE: shft_test
-      SHFT_DATA_DIR: ${{ runner.temp }}/shft_data
+      SHFT_DATA_DIR: /tmp/shft_data
       SHFT_SECRET_KEY: ci-only-not-a-secret
 
     services:
