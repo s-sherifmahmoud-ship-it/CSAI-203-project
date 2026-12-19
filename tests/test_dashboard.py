@@ -43,7 +43,8 @@ class DashboardContentTests(BaseDbTest):
         self.post("/log/steps", {"date": "", "steps": "4000"})   # 4000/8000
         page = self.get("/")
         self.assertIn(b"<strong>4,000</strong> of 8,000", page.data)
-        self.assertIn(b"50% of the day&#39;s target", page.data)
+        # The hint is literal template text, so the apostrophe is NOT escaped.
+        self.assertIn(b"50% of the day's target", page.data)
 
     def test_widgets_refresh_after_a_record_changes(self):
         self.signup_and_login("alice")

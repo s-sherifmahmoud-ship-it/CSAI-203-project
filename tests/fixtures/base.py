@@ -98,13 +98,13 @@ class BaseDbTest(unittest.TestCase):
         return client.get(url, query_string=params)
 
     def register(self, username, password=None, full_name="Test User",
-                 email="", client=None):
+                 email="", client=None, follow=True):
         """Create an account through the interface (FR-01)."""
         return self.post("/register", {"username": username,
                                        "password": password or self.password,
                                        "confirm": password or self.password,
                                        "full_name": full_name, "email": email},
-                         client=client)
+                         client=client, follow=follow)
 
     def login(self, username, password=None, client=None):
         """Log in through the interface (FR-02)."""

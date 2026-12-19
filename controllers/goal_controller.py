@@ -129,9 +129,15 @@ class GoalController(BaseController):
     def recompute(self, goal):
         """Recompute one goal's percentage and status; store changes.
 
-        Completed goals stay frozen at their achieved state.
+        Completed goals stay frozen at their achieved state. Labels are
+        attached here so freshly loaded rows (create/edit) carry them too.
         """
-        if goal is None or goal["status"] == "Completed":
+        if goal is None:
+            return goal
+        goal["type_label"] = config.GOAL_TYPE_LABELS.get(goal["goal_type"],
+                                                         goal["goal_type"])
+        goal["unit"] = config.GOAL_TARGET_UNITS.get(goal["goal_type"], "")
+        if goal["status"] == "Completed":
             return goal
         percent = goal_percent(goal, self._facts(goal))
         status = goal_status(percent, goal["deadline"])

@@ -202,7 +202,15 @@ class ChallengeHttpTests(BaseDbTest):
         self.assertNotIn(b">Accept</button>", page.data)
 
     def test_accept_without_a_challenge_reports_it(self):
-        self.signup_and_login("alice")
+        self.signup_and_login("alice")   # login lands on the dashboard, which
+        # auto-creates today's challenge; remove it to reach the "no
+        # challenge yet" state this test is about.
+        db, repos = self.open_repos()
+        try:
+            db.execute("DELETE FROM challenges WHERE user_id = %s",
+                       (self.user_id_of("alice"),))
+        finally:
+            db.close()
         result = self.post("/challenge/accept")
         self.assertIn(b"no challenge for today", result.data)
 

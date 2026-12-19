@@ -29,7 +29,9 @@ def seed_records(repos, calc, uid, days, today):
     weight = 70.0
     for offset in range(days, -1, -1):
         day = (today - timedelta(days=offset)).isoformat()
-        weight = round(weight - rng.uniform(0.0, 0.15), 1)
+        # Bounded decline: a multi-year seed must stay inside the schema's
+        # weights CHECK constraint (weight_kg BETWEEN 20 AND 300).
+        weight = round(max(45.0, weight - rng.uniform(0.0, 0.15)), 1)
         bmi = calc.calculate_bmi(weight, 172)
         repos.health.record_weight(uid, day, weight, bmi, calc.bmi_category(bmi))
         repos.health.save_steps(uid, day, rng.randint(3_000, 11_000))

@@ -20,7 +20,9 @@ class RegistrationTests(BaseDbTest):
     """FR-01 through the interface."""
 
     def test_register_creates_account_with_default_targets(self):
-        result = self.register("alice")
+        # follow=False keeps the raw 302; following would land on the
+        # login page and mask the redirect.
+        result = self.register("alice", follow=False)
         self.assertEqual(result.status_code, 302)
         db, repos = self.open_repos()
         try:

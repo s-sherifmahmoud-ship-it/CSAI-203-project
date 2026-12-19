@@ -11,7 +11,11 @@ import sys
 import time
 from pathlib import Path
 
-from db_manager import DatabaseManager
+# The script is executed by path, so the repository root is not on sys.path;
+# add it (tests/fixtures -> tests -> repo root) before importing the app.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from db_manager import DatabaseManager  # noqa: E402
 
 
 def main():
