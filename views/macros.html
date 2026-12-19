@@ -1,0 +1,46 @@
+{# Building blocks shared by every page, so that all forms look the same. #}
+
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro field(name, label, value="", result=None, type="text", hint=None, attrs={}) %}
+{% set error = result.field_errors.get(name) if result else None %}
+<div class="field">
+  <label for="{{ name }}">{{ label }}</label>
+  <input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value }}"
+    {% for key, val in attrs.items() %} {{ key }}="{{ val }}"{% endfor %}
+    {% if error %} aria-invalid="true"{% endif %}{% if error or hint %} aria-describedby="{{ name }}-note"{% endif %}>
+  {% if error %}<p class="field-error" id="{{ name }}-note">{{ error }}</p>
+  {% elif hint %}<p class="hint" id="{{ name }}-note">{{ hint }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro select(name, label, options, selected="", result=None, blank=None) %}
+{% set error = result.field_errors.get(name) if result else None %}
+<div class="field">
+  <label for="{{ name }}">{{ label }}</label>
+  <select id="{{ name }}" name="{{ name }}"{% if error %} aria-invalid="true"{% endif %}>
+    {% if blank %}<option value="">{{ blank }}</option>{% endif %}
+    {% for option in options %}<option value="{{ option }}"{% if option == selected %} selected{% endif %}>{{ option }}</option>
+    {% endfor %}
+  </select>
+  {% if error %}<p class="field-error">{{ error }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro date_field(value, today, earliest, result=None) %}
+{{ field("date", "Log date", value, result, type="date",
+         attrs={"min": earliest, "max": today, "data-reload": "yes"}) }}
+{% endmacro %}
+
+{% macro status(result) %}
+{% if result and not result.needs_confirmation %}
+<p class="notice {{ 'ok' if result.ok else 'error' }}" role="{{ 'status' if result.ok else 'alert' }}">{{ result.message }}</p>
+{% endif %}
+{% endmacro %}
+
+{% macro meter(kind, percent, label) %}
+<div class="meter {{ kind }}" role="progressbar" aria-label="{{ label }}" aria-valuemin="0"
+     aria-valuemax="100" aria-valuenow="{{ [percent, 100] | min }}">
+  <span style="width: {{ [percent, 100] | min }}%"></span>
+</div>
+{% endmacro %}

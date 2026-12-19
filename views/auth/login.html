@@ -1,0 +1,19 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Log in{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block content %}
+<h1>{{ app_name }}</h1>
+<section class="panel">
+  <h2>Log in</h2>
+  {% set locked = result.data.get('remaining_seconds') if result else None %}
+  <form method="post"{% if locked %} data-lock-seconds="{{ locked }}"{% endif %}>
+    {{ ui.csrf() }}
+    {{ ui.field("username", "Username", username, attrs={"autocomplete": "username", "required": "required"}) }}
+    {{ ui.field("password", "Password", type="password", attrs={"autocomplete": "current-password", "required": "required"}) }}
+    {% if result %}<p class="notice error" role="alert" data-countdown>{{ result.message }}</p>{% endif %}
+    <button class="button primary">Log in</button>
+  </form>
+  <p class="switch">New here? <a href="{{ url_for('register') }}">Create an account</a></p>
+</section>
+{% endblock %}

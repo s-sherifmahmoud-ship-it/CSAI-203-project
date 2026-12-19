@@ -1,0 +1,33 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Home{% endblock %}
+{% macro row(kind, name, value, goal, percent, page, action, extra=None) %}
+<li class="metric {{ kind }}">
+  <h2>{{ name }}</h2>
+  <p class="value"><strong>{{ value }}</strong> of {{ goal }}</p>
+  <a class="button" href="{{ url_for(page) }}">{{ action }}</a>
+  {{ ui.meter(kind, percent, name ~ " against target") }}
+  <p class="hint">{{ percent }}% of today's target{% if extra %}. {{ extra }}{% endif %}</p>
+</li>
+{% endmacro %}
+{% block content %}
+<h1>Today at a glance</h1>
+<p class="lead">{{ day.date }}</p>
+<ul class="panel metrics">
+  {{ row("steps", "Steps", "{:,}".format(day.steps.current), "{:,}".format(day.steps.target), day.steps.percent, "log_steps", "Log steps") }}
+  {{ row("exercise", "Active minutes", day.active_minutes.current, day.active_minutes.target ~ " min", day.active_minutes.percent, "log_exercise", "Log exercise", "About " ~ day.calories ~ " kcal burned") }}
+  {{ row("water", "Water", "{:,}".format(day.water.current), "{:,}".format(day.water.target) ~ " ml", day.water.percent, "log_water", "Log water") }}
+  {{ row("sleep", "Sleep", day.sleep.current | number, (day.sleep.target | number) ~ " h", day.sleep.percent, "log_sleep", "Log sleep", day.sleep.status) }}
+</ul>
+<section class="panel tone weight">
+  <h2>Weight</h2>
+  {% if day.weight %}
+  <p class="readout"><strong>{{ day.weight.weight_kg | number }} kg</strong> on {{ day.weight.date }}.
+    {% if day.weight.bmi %}BMI {{ day.weight.bmi | number }} ({{ day.weight.bmi_category }}), a general indicator only.
+    {% else %}Add your height in My profile to see BMI.{% endif %}</p>
+  {% else %}
+  <p class="readout">No weight logged yet.</p>
+  {% endif %}
+  <a class="button" href="{{ url_for('log_weight') }}">Log weight</a>
+</section>
+{% endblock %}

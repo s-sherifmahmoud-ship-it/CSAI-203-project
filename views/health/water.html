@@ -1,0 +1,25 @@
+{% extends "health/base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Water{% endblock %}
+{% block tone %}water{% endblock %}
+{% block panel %}
+<h2>Water</h2>
+<p class="readout"><strong>{{ "{:,}".format(summary.water.current) }}</strong> of {{ "{:,}".format(summary.water.target) }} ml on {{ date }} ({{ summary.water.percent }}%)</p>
+{{ ui.meter("water", summary.water.percent, "Water against target") }}
+{% if summary.water.current > notice_ml %}
+<p class="notice warn" role="status">Your total is above {{ "{:,}".format(notice_ml) }} ml for this day. Please check that the entries are correct.</p>
+{% endif %}
+{{ ui.status(result) }}
+<form method="post">
+  {{ ui.csrf() }}
+  {# Pressing Enter in a box uses the first button, so keep "Add water" first. #}
+  <button class="offscreen" tabindex="-1" aria-hidden="true">Add water</button>
+  {{ ui.date_field(date_value, today, earliest_date, result) }}
+  <div class="row">
+    {% for ml in quick_amounts %}<button class="button quick" name="quick" value="{{ ml }}">Add {{ ml }} ml</button>
+    {% endfor %}
+  </div>
+  {{ ui.field("amount", "Or another amount (ml)", form.get("amount", ""), result, hint="1 to 5,000", attrs={"inputmode": "numeric"}) }}
+  <button class="button primary">Add water</button>
+</form>
+{% endblock %}

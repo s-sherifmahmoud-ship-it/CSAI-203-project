@@ -1,0 +1,36 @@
+{%- import "macros.html" as ui -%}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} - SHFT</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f5e54'/%3E%3Cpath d='M6 17h5l3-8 4 14 3-6h5' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('dashboard') if user else url_for('login') }}">SHFT</a>
+    {% if user %}
+    <nav aria-label="Main">
+      {% for endpoint, label in nav_items %}
+      {% set here = request.endpoint == endpoint or (endpoint == 'log_steps' and (request.endpoint or '').startswith('log_')) %}
+      <a href="{{ url_for(endpoint) }}"{% if here %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <form class="account" method="post" action="{{ url_for('logout') }}">
+      {{ ui.csrf() }}
+      <span>Signed in as {{ user.full_name }}</span>
+      <button class="button">Log out</button>
+    </form>
+    {% endif %}
+  </header>
+  <main class="{% block width %}{% endblock %}">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+    <p class="notice {{ category }}" role="status">{{ message }}</p>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
