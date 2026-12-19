@@ -55,28 +55,31 @@ jobs:
           python -m unittest discover -s tests -v > test-output.txt 2>&1 || status=$?
           tail -30 test-output.txt
           if [ "$status" -ne 0 ]; then
-            # Surface failures as annotations (readable without log access).
-            grep -m 20 -E "^(FAIL|ERROR): " test-output.txt \
-              | while IFS= read -r line; do
-                  printf '::error title=Test failure::%s\n' "$line"
-                done
-            grep -m 5 -E "^Ran [0-9]+ tests|^FAILED \(" test-output.txt \
-              | while IFS= read -r line; do
-                  printf '::error::%s\n' "$line"
-                done
-            grep -m 15 -E "^(AssertionError|[A-Za-z_.]*(Error|Exception)): " \
-              test-output.txt \
-              | while IFS= read -r line; do
-                  printf '::error title=Why::%s\n' "${line:0:2000}"
-                done
+            # One annotation per failing test (GitHub caps annotations per step,
+            # so each block must carry name + traceback in a single message).
             awk '
-              function emit() { if (buf != "") print "::error title=Trace::" substr(buf, 1, 2400); buf = "" }
-              /^(FAIL|ERROR): / { emit(); buf = $0; keep = 1; next }
-              /^={10,}/ { emit(); keep = 0; next }
-              keep && /^-{10,}/ { next }
-              keep { line = $0; gsub(/^[ \t]+/, "", line); if (line != "") buf = buf " >> " line }
+              function emit() {
+                if (buf == "") return
+                gsub(/::/, " - ", title)
+                print "::error title=" title "::" substr(buf, 1, 2400)
+                buf = ""; title = ""
+              }
+              /^FAIL: / || /^ERROR: / { emit(); title = substr($0, 1, 140); buf = $0; keep = 1; next }
+              /^===/ { emit(); keep = 0; next }
+              keep && /^---/ { next }
+              keep {
+                line = $0
+                gsub(/^[ \t]+/, "", line)
+                if (line != "" && line !~ /^test /) buf = buf " >> " line
+              }
               END { emit() }
             ' test-output.txt
+            if ! grep -q -E "^(FAIL|ERROR): " test-output.txt; then
+              head -6 test-output.txt \
+                | while IFS= read -r line; do
+                    printf '::error title=Test run failed::%s\n' "${line:0:400}"
+                  done
+            fi
           fi
           exit "$status"
 
