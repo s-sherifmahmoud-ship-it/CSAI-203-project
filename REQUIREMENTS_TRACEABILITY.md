@@ -19,7 +19,7 @@ this repository.
 | FR-08 | Weight log + classification | `health_controller.py::save_weight`, `classify_sleep` | `tests/test_calculations.py::SleepRuleTests`, `BmiTests` |
 | FR-09 | Profile with BMI category | `auth_controller.py::profile`, `bmi_category` | `tests/test_calculations.py::BmiTests` |
 | FR-10 | Daily summary + targets | `insight_controller.py`, `routes/home.py` | `tests/test_dashboard.py` |
-| FR-11 | Goals: CRUD, % complete, Completed/Expired | `goal_controller.py`, `services/goals.py` | `tests/test_goals.py` (11 tests) |
+| FR-11 | Goals: CRUD, % complete, Completed/Expired | `goal_controller.py`, `services/goals.py` | `tests/test_goals.py` (12 tests) |
 | FR-12 | Wellness Score 0-100 (30/25/20/25) | `services/wellness.py` | `tests/test_wellness.py` (11 tests) |
 | FR-13 | Main dashboard | `routes/home.py`, `views/insight/dashboard.html` | `tests/test_dashboard.py` |
 | FR-14 | Weekly / monthly reports + text download | `report_controller.py`, `services/reports.py` | `tests/test_reports_charts.py::ReportMathTests` + HTTP tests |
@@ -38,7 +38,7 @@ this repository.
 | NFR-02 | Security: salted per-user hashes, parameterised SQL, 5-attempt / 5-min lockout | `auth_controller` (werkzeug hashes), all SQL through repositories with `%s` params, lockout fields on `users` | `tests/test_auth_security.py` (all checks) |
 | NFR-03 | Usability: clear messages, confirmations, responsive layout | `controllers/result.py`, `views/macros.html`, `views/static/style.css`, `views/common.show_status` | `tests/test_validation.py::test_messages_name_the_field_and_range` + every HTTP test asserting messages |
 | NFR-04 | Reliability: crash-safe saves, 3 kept backups, restore | `db_manager.py` (transactions, atomic backup files, keep-3) | `tests/test_database_reliability.py` (integrity, invalid input, backup/restore, SIGKILL) |
-| NFR-05 | Maintainability: >=5 modules, 100% docstrings, functions <=50 lines, >=3 tests per calculation | all packages under `controllers/`, `services/`, `repositories/`, `views/` | `scripts/code_quality.py` (run in CI) + `tests/` (12 scripts, 159 test methods) |
+| NFR-05 | Maintainability: >=5 modules, 100% docstrings, functions <=50 lines, >=3 tests per calculation | all packages under `controllers/`, `services/`, `repositories/`, `views/` | `scripts/code_quality.py` (run in CI) + `tests/` (12 scripts, 161 test methods) |
 
 ## Phase 5 deliverables
 
