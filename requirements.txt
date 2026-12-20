@@ -2,3 +2,6 @@ flask>=3.0,<4
 mysql-connector-python>=9.0
 python-dotenv>=1.0
 gunicorn>=22.0
+# Optional: only to rebuild FinalReport.pdf (scripts/build_report.py)
+# reportlab>=4.0
+# pypdf>=4.0
