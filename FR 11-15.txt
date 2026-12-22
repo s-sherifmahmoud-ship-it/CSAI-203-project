@@ -1,0 +1,1246 @@
+"""SHFT: functional requirements FR-11 to FR-15 collected in one file.
+
+FR-11 Fitness goals          FR-12 Daily wellness score    FR-13 Daily dashboard
+FR-14 Weekly/monthly reports FR-15 Progress charts
+
+The function bodies are copied unchanged from the project files (named above each
+class). This file builds on the FR-01 to FR-10 project (database connection,
+validation, login, page layout); it is not a standalone program.
+The dashboard also reads streaks (FR-18) and the daily challenge (FR-20), and
+saving a goal calls after_record_change(), which are not part of this file.
+"""
+import base64
+import calendar
+import io
+import math
+from datetime import date, datetime, timedelta
+from types import SimpleNamespace
+
+from flask import Response, abort, flash, g, redirect, render_template, request, url_for
+
+from controllers import validation as v
+from controllers.result import Result
+from views.common import flash_notices, login_required, number, show_status
+
+
+# ==========================================================================
+# Settings (config.py)
+# ==========================================================================
+APP_NAME = "Smart Health and Fitness Tracker"
+DEFAULT_TARGETS = {
+    "steps": 8_000,
+    "active_minutes": 30,
+    "water_ml": 2_000,
+    "sleep_hours": 8.0,
+}
+GOAL_TYPES = {
+    "weight": ("Reach a target weight", "kg", (20, 300)),
+    "weekly_exercise": ("Exercise N minutes per week", "minutes", (10, 5_000)),
+    "total_steps": ("Walk N total steps", "steps", (1_000, 10_000_000)),
+    "nightly_sleep": ("Sleep N hours per night", "hours", (3, 14)),
+}
+GOAL_DEADLINE_MAX_DAYS = 3_650
+WELLNESS_POINTS = {"steps": 30, "active_minutes": 25, "water": 20, "sleep": 25}
+WELLNESS_LABELS = ((85, "Excellent"), (60, "Good"), (30, "Fair"), (0, "Needs Attention"))
+WELLNESS_DISCLAIMER = ("The Wellness Score is a general wellness indicator, "
+                       "not a medical assessment.")
+REPORT_PERIODS = ("weekly", "monthly")
+CHART_RANGES = (7, 30, 90)
+CHART_METRICS = {"weight": "Weight", "steps": "Steps", "water": "Water",
+                 "sleep": "Sleep", "wellness": "Wellness score"}
+CHART_MIN_POINTS = 2
+
+config = SimpleNamespace(
+    APP_NAME=APP_NAME,
+    DEFAULT_TARGETS=DEFAULT_TARGETS,
+    GOAL_TYPES=GOAL_TYPES,
+    GOAL_DEADLINE_MAX_DAYS=GOAL_DEADLINE_MAX_DAYS,
+    WELLNESS_POINTS=WELLNESS_POINTS,
+    WELLNESS_LABELS=WELLNESS_LABELS,
+    WELLNESS_DISCLAIMER=WELLNESS_DISCLAIMER,
+    REPORT_PERIODS=REPORT_PERIODS,
+    CHART_RANGES=CHART_RANGES,
+    CHART_METRICS=CHART_METRICS,
+    CHART_MIN_POINTS=CHART_MIN_POINTS,
+)
+
+# ==========================================================================
+# FR-11 database table (database/schema.sql)
+# ==========================================================================
+GOALS_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS goals (
+    goal_id               INT AUTO_INCREMENT PRIMARY KEY,
+    user_id               INT NOT NULL,
+    goal_type             VARCHAR(30) NOT NULL,
+    target_value          DOUBLE NOT NULL,
+    start_value           DOUBLE NOT NULL,
+    deadline              DATE NOT NULL,
+    completion_percentage DOUBLE NOT NULL DEFAULT 0,
+    status                VARCHAR(10) NOT NULL DEFAULT 'Active' CHECK (status IN ('Active','Completed','Expired')),
+    KEY idx_goals_user (user_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+"""
+
+# ==========================================================================
+# Model layer: SQL
+# ==========================================================================
+
+
+class GoalModel:
+    """FR-11. From models/engagement.py."""
+
+    def __init__(self, db):
+        self.db = db
+
+    def create_goal(self, user_id, goal_type, target, start_value, deadline, percent, status):
+        """Insert a goal and return its id."""
+        return self.db.insert(
+            "INSERT INTO goals (user_id, goal_type, target_value, start_value, deadline, "
+            "completion_percentage, status) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (user_id, goal_type, target, start_value, deadline, percent, status))
+
+    def list_goals(self, user_id):
+        """All goals of the user, newest first."""
+        return self.db.fetch_all(
+            "SELECT goal_id, goal_type, target_value, start_value, deadline, completion_percentage, "
+            "status FROM goals WHERE user_id = %s ORDER BY goal_id DESC", (user_id,))
+
+    def get_goal(self, user_id, goal_id):
+        """One goal of this user, or None."""
+        return self.db.fetch_one(
+            "SELECT goal_id, goal_type, target_value, start_value, deadline, completion_percentage, "
+            "status FROM goals WHERE goal_id = %s AND user_id = %s", (goal_id, user_id))
+
+    def update_goal(self, user_id, goal_id, target, deadline, percent, status):
+        """Change the target and deadline of a goal."""
+        self.db.execute(
+            "UPDATE goals SET target_value = %s, deadline = %s, completion_percentage = %s, status = %s "
+            "WHERE goal_id = %s AND user_id = %s", (target, deadline, percent, status, goal_id, user_id))
+
+    def set_goal_progress(self, user_id, goal_id, percent, status):
+        """Store a recalculated percentage and status."""
+        self.db.execute(
+            "UPDATE goals SET completion_percentage = %s, status = %s WHERE goal_id = %s AND user_id = %s",
+            (percent, status, goal_id, user_id))
+
+    def delete_goal(self, user_id, goal_id):
+        """Delete a goal of this user."""
+        self.db.execute("DELETE FROM goals WHERE goal_id = %s AND user_id = %s", (goal_id, user_id))
+
+
+class DailyDataModel:
+    """Daily records for FR-11 to FR-15. From models/health_records.py."""
+
+    def __init__(self, db):
+        self.db = db
+
+    def get_steps(self, user_id, date):
+        """Get steps."""
+        row = self.db.fetch_one(
+            "SELECT step_count FROM steps WHERE user_id = %s AND date = %s", (user_id, date))
+        return row["step_count"] if row else None
+
+    def get_daily_active_minutes(self, user_id, date):
+        """Get daily active minutes."""
+        row = self.db.fetch_one(
+            "SELECT COALESCE(SUM(duration_minutes), 0) AS total FROM exercises "
+            "WHERE user_id = %s AND date = %s", (user_id, date))
+        return row["total"]
+
+    def get_daily_calories(self, user_id, date):
+        """Get daily calories."""
+        row = self.db.fetch_one(
+            "SELECT COALESCE(SUM(calories_burned), 0) AS total FROM exercises "
+            "WHERE user_id = %s AND date = %s", (user_id, date))
+        return row["total"]
+
+    def get_daily_water_total(self, user_id, date):
+        """Get daily water total."""
+        row = self.db.fetch_one(
+            "SELECT COALESCE(SUM(amount_ml), 0) AS total FROM water "
+            "WHERE user_id = %s AND date = %s", (user_id, date))
+        return row["total"]
+
+    def get_sleep(self, user_id, date):
+        """Get sleep."""
+        return self.db.fetch_one(
+            "SELECT bed_time, wake_time, total_hours, status FROM sleep "
+            "WHERE user_id = %s AND date = %s", (user_id, date))
+
+    def get_latest_weight_record(self, user_id):
+        """Get latest weight record."""
+        return self.db.fetch_one(
+            "SELECT date, weight_kg, bmi, bmi_category FROM weights WHERE user_id = %s "
+            "ORDER BY date DESC, weight_id DESC LIMIT 1", (user_id,))
+
+    def get_latest_weight(self, user_id):
+        """Latest logged weight, falling back to the profile weight."""
+        record = self.get_latest_weight_record(user_id)
+        if record:
+            return record["weight_kg"]
+        row = self.db.fetch_one("SELECT weight_kg FROM users WHERE user_id = %s", (user_id,))
+        return row["weight_kg"] if row else None
+
+    def get_daily_series(self, user_id, start, end):
+        """{date: metrics} for every day between start and end that has a record (SQL GROUP BY)."""
+        series = {}
+
+        def _day(date):
+            return series.setdefault(date, {"steps": 0, "active_minutes": 0, "calories": 0,
+                                            "water": 0, "sleep": None, "sleep_status": None,
+                                            "weight": None})
+        window = (user_id, start, end)
+        for row in self.db.fetch_all(
+                "SELECT date, step_count FROM steps WHERE user_id = %s AND date BETWEEN %s AND %s",
+                window):
+            _day(row["date"])["steps"] = row["step_count"]
+        for row in self.db.fetch_all(
+                "SELECT date, SUM(duration_minutes) AS minutes, SUM(calories_burned) AS kcal "
+                "FROM exercises WHERE user_id = %s AND date BETWEEN %s AND %s GROUP BY date", window):
+            _day(row["date"]).update(active_minutes=int(row["minutes"]), calories=int(row["kcal"]))
+        for row in self.db.fetch_all(
+                "SELECT date, SUM(amount_ml) AS ml FROM water "
+                "WHERE user_id = %s AND date BETWEEN %s AND %s GROUP BY date", window):
+            _day(row["date"])["water"] = int(row["ml"])
+        for row in self.db.fetch_all(
+                "SELECT date, total_hours, status FROM sleep "
+                "WHERE user_id = %s AND date BETWEEN %s AND %s", window):
+            _day(row["date"]).update(sleep=row["total_hours"], sleep_status=row["status"])
+        for row in self.db.fetch_all(
+                "SELECT date, weight_kg FROM weights WHERE user_id = %s AND date BETWEEN %s AND %s",
+                window):
+            _day(row["date"])["weight"] = row["weight_kg"]
+        return series
+
+    def get_total_steps(self, user_id):
+        """All steps ever logged by this user."""
+        row = self.db.fetch_one(
+            "SELECT COALESCE(SUM(step_count), 0) AS total FROM steps WHERE user_id = %s", (user_id,))
+        return int(row["total"])
+
+
+class TargetModel:
+    """Targets used for every percentage. From models/user_profile.py."""
+
+    def __init__(self, db):
+        self.db = db
+
+    def get_targets(self, user_id, on_date=None):
+        """Targets in force on a date (latest row with effective_from <= date)."""
+        on_date = on_date or datetime.now().strftime("%Y-%m-%d")
+        sql = ("SELECT steps_target, active_minutes_target, water_target_ml, "
+               "sleep_target_hours, effective_from FROM targets WHERE user_id = %s ")
+        row = self.db.fetch_one(
+            sql + "AND effective_from <= %s ORDER BY effective_from DESC, target_id DESC LIMIT 1",
+            (user_id, on_date))
+        if row is None:  # date earlier than the first row: use the oldest targets
+            row = self.db.fetch_one(
+                sql + "ORDER BY effective_from ASC, target_id ASC LIMIT 1", (user_id,))
+        if row is None:
+            return None
+        return {"steps": row["steps_target"], "active_minutes": row["active_minutes_target"],
+                "water_ml": row["water_target_ml"], "sleep_hours": row["sleep_target_hours"],
+                "effective_from": row["effective_from"]}
+
+    def list_targets(self, user_id):
+        """Every targets row of the user, oldest first (for per-day percentages)."""
+        rows = self.db.fetch_all(
+            "SELECT steps_target, active_minutes_target, water_target_ml, sleep_target_hours, "
+            "effective_from FROM targets WHERE user_id = %s ORDER BY effective_from ASC, target_id ASC",
+            (user_id,))
+        return [{"steps": r["steps_target"], "active_minutes": r["active_minutes_target"],
+                 "water_ml": r["water_target_ml"], "sleep_hours": r["sleep_target_hours"],
+                 "effective_from": r["effective_from"]} for r in rows]
+
+
+# ==========================================================================
+# Services: calculations, reports, charts
+# ==========================================================================
+
+
+class Calculations:
+    """From services/analytics.py."""
+
+    @staticmethod
+    def progress_percent(current, target):
+        """Whole-number percentage of target reached (not capped); 0 if no target."""
+        if target is None or target <= 0 or current is None or current < 0:
+            return 0
+        return int(round(current / target * 100))
+
+    @staticmethod
+    def to_date(value):
+        """Accept a date, a datetime or an ISO 'YYYY-MM-DD' string."""
+        if isinstance(value, datetime):
+            return value.date()
+        if isinstance(value, date):
+            return value
+        return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
+
+    @classmethod
+    def date_range(cls, start, end):
+        """Every date from start to end, inclusive, as ISO strings (empty if end < start)."""
+        first, last = cls.to_date(start), cls.to_date(end)
+        return [(first + timedelta(days=i)).isoformat() for i in range((last - first).days + 1)]
+
+    @classmethod
+    def pick_targets(cls, target_rows, on_date):
+        """Targets in force on a date from a list of rows sorted by effective_from."""
+        if not target_rows:
+            return dict(config.DEFAULT_TARGETS)
+        chosen = target_rows[0]
+        for row in target_rows:
+            if cls.to_date(row["effective_from"]) <= cls.to_date(on_date):
+                chosen = row
+        return {"steps": chosen["steps"], "active_minutes": chosen["active_minutes"],
+                "water_ml": chosen["water_ml"], "sleep_hours": chosen["sleep_hours"]}
+
+    @staticmethod
+    def wellness_label(score):
+        """Excellent / Good / Fair / Needs Attention for a 0 to 100 score."""
+        for lowest, label in config.WELLNESS_LABELS:
+            if score >= lowest:
+                return label
+        return config.WELLNESS_LABELS[-1][1]
+
+    @classmethod
+    def wellness_score(cls, steps_pct, minutes_pct, water_pct, sleep_pct):
+        """0 to 100 score: each component earns points in proportion to its % of target (max 100%)."""
+        percents = {"steps": steps_pct, "active_minutes": minutes_pct,
+                    "water": water_pct, "sleep": sleep_pct}
+        names = {"steps": "Steps", "active_minutes": "Active minutes",
+                 "water": "Water intake", "sleep": "Sleep"}
+        parts, total = [], 0.0
+        for key, maximum in config.WELLNESS_POINTS.items():
+            capped = min(max(percents[key] or 0, 0), 100)
+            points = maximum * capped / 100.0
+            total += points
+            parts.append({"key": key, "name": names[key], "percent": capped,
+                          "points": round(points, 1), "max": maximum})
+        score = int(math.floor(total + 0.5))
+        return {"score": score, "label": cls.wellness_label(score), "components": parts,
+                "disclaimer": config.WELLNESS_DISCLAIMER}
+
+    @classmethod
+    def day_rows(cls, start, end, series, target_rows):
+        """Metrics, percentages and wellness score for each day from start to end."""
+        rows = []
+        for day in cls.date_range(start, end):
+            raw = series.get(day, {})
+            targets = cls.pick_targets(target_rows, day)
+            steps, minutes = raw.get("steps", 0), raw.get("active_minutes", 0)
+            water, sleep = raw.get("water", 0), raw.get("sleep")
+            pct = cls.progress_percent
+            percents = {"steps": pct(steps, targets["steps"]),
+                        "active_minutes": pct(minutes, targets["active_minutes"]),
+                        "water": pct(water, targets["water_ml"]),
+                        "sleep": pct(sleep or 0, targets["sleep_hours"])}
+            wellness = cls.wellness_score(percents["steps"], percents["active_minutes"],
+                                          percents["water"], percents["sleep"])
+            rows.append({"date": day, "steps": steps, "active_minutes": minutes,
+                         "calories": raw.get("calories", 0), "water": water, "sleep": sleep,
+                         "sleep_status": raw.get("sleep_status"), "weight": raw.get("weight"),
+                         "has_data": bool(raw), "targets": targets, "percents": percents,
+                         "wellness": wellness["score"]})
+        return rows
+
+    @staticmethod
+    def compare(previous, current, digits=1):
+        """Increase / Decrease / Unchanged between two averages (None if either is missing)."""
+        if previous is None or current is None:
+            return None
+        before, after = round(previous, digits), round(current, digits)
+        if after > before:
+            return "Increase"
+        return "Decrease" if after < before else "Unchanged"
+
+    @staticmethod
+    def goal_percent(goal_type, current, target, start=None):
+        """Completion percentage (0 to 100, one decimal) for a goal."""
+        if goal_type == "weight":
+            if start is None:
+                raise ValueError("A weight goal needs a starting weight.")
+            if start == target:
+                return 100.0 if current == target else 0.0
+            share = (start - current) / (start - target)
+        else:
+            if target is None or target <= 0:
+                raise ValueError("The goal target must be positive.")
+            share = current / target
+        return round(min(max(share, 0.0), 1.0) * 100, 1)
+
+    @classmethod
+    def goal_status(cls, status, percent, deadline, today):
+        """Active, Completed or Expired. A completed goal stays completed."""
+        if status == "Completed" or percent >= 100:
+            return "Completed"
+        if cls.to_date(today) > cls.to_date(deadline):
+            return "Expired"
+        return "Active"
+
+    @classmethod
+    def days_remaining(cls, deadline, today):
+        """Whole days left until the deadline (never below 0)."""
+        return max((cls.to_date(deadline) - cls.to_date(today)).days, 0)
+
+
+METRICS = (("steps", "Steps", "steps"), ("active_minutes", "Active minutes", "min"),
+           ("calories", "Calories burned", "kcal"), ("water", "Water", "ml"),
+           ("sleep", "Sleep", "h"))
+TARGET_KEYS = (("steps", "steps", "Steps"), ("active_minutes", "active_minutes", "Active minutes"),
+               ("water", "water_ml", "Water"), ("sleep", "sleep_hours", "Sleep"))
+# (percent key, target key, display name) for the four daily targets
+
+
+# From services/reporting.py (FR-14 and FR-15).
+class ReportChartService:
+    """Builds reports and charts from daily rows."""
+
+    def __init__(self, calc):
+        self.calc = calc
+
+    # periods
+    def period_bounds(self, kind, anchor):
+        """First and last date (ISO) of the week (Mon-Sun) or month that contains anchor."""
+        day = self.calc.to_date(anchor)
+        if kind == "weekly":
+            start = day - timedelta(days=day.weekday())
+            return start.isoformat(), (start + timedelta(days=6)).isoformat()
+        if kind == "monthly":
+            last = calendar.monthrange(day.year, day.month)[1]
+            return date(day.year, day.month, 1).isoformat(), date(day.year, day.month, last).isoformat()
+        raise ValueError(f"Unknown report period: {kind!r}")
+
+    def previous_bounds(self, kind, start):
+        """The week or month right before the one that starts on 'start'."""
+        before = self.calc.to_date(start) - timedelta(days=1)
+        return self.period_bounds(kind, before)
+
+    # FR-14 report
+    def _metric_values(self, rows, key):
+        """Values of one metric on the days that have records (sleep: the nights logged)."""
+        if key == "sleep":
+            return [r["sleep"] for r in rows if r["sleep"] is not None]
+        return [r[key] for r in rows if r["has_data"]]
+
+    def _average(self, rows, key):
+        values = self._metric_values(rows, key)
+        return sum(values) / len(values) if values else None
+
+    def _metric_block(self, rows, prev_rows, key, name, unit):
+        values = self._metric_values(rows, key)
+        average = self._average(rows, key)
+        prev_average = self._average(prev_rows, key) if prev_rows else None
+        return {"key": key, "name": name, "unit": unit, "total": round(sum(values), 1),
+                "average": None if average is None else round(average, 1),
+                "previous_average": None if prev_average is None else round(prev_average, 1),
+                "change": self.calc.compare(prev_average, average)}
+
+    def _days_met(self, rows):
+        return {key: sum(1 for r in rows if r["percents"][key] >= 100)
+                for key, _, _ in TARGET_KEYS}
+
+    def _weight_change(self, rows):
+        weights = [(r["date"], r["weight"]) for r in rows if r["weight"] is not None]
+        if len(weights) < 2:
+            return None
+        return {"first": weights[0][1], "last": weights[-1][1],
+                "change": round(weights[-1][1] - weights[0][1], 1)}
+
+    def build_report(self, kind, start, end, rows, prev_rows=None):
+        """Report for the rows between start and end (rows end at today for a running period)."""
+        with_data = [r for r in rows if r["has_data"]]
+        report = {"kind": kind, "start": start, "end": end, "days_counted": len(rows),
+                  "no_data": not with_data, "metrics": [], "summary": []}
+        if report["no_data"]:
+            report["message"] = "No data available"
+            return report
+        prev_rows = prev_rows or []
+        report["metrics"] = [self._metric_block(rows, prev_rows, k, n, u) for k, n, u in METRICS]
+        scores = [r["wellness"] for r in with_data]
+        best = max(with_data, key=lambda r: (r["wellness"], r["date"]))
+        worst = min(with_data, key=lambda r: (r["wellness"], r["date"]))
+        report["average_wellness"] = round(sum(scores) / len(scores), 1)
+        prev_scores = [r["wellness"] for r in prev_rows if r["has_data"]]
+        report["previous_wellness"] = round(sum(prev_scores) / len(prev_scores), 1) if prev_scores else None
+        report["wellness_change"] = self.calc.compare(report["previous_wellness"], report["average_wellness"])
+        report["best_day"] = {"date": best["date"], "score": best["wellness"]}
+        report["worst_day"] = {"date": worst["date"], "score": worst["wellness"]}
+        report["days_met"] = self._days_met(rows)
+        report["weight"] = self._weight_change(rows)
+        report["summary"] = self.summary_lines(report)
+        return report
+
+    def summary_lines(self, report):
+        """Short rule-based sentences (no machine learning)."""
+        lines = []
+        for m in report["metrics"]:
+            if m["key"] not in ("steps", "active_minutes", "water", "sleep") or m["change"] is None:
+                continue
+            name = m["name"].lower()
+            before, after = m["previous_average"], m["average"]
+            if m["change"] == "Increase":
+                lines.append(f"Your average {name} rose from {before:g} to {after:g} {m['unit']}.")
+            elif m["change"] == "Decrease":
+                lines.append(f"Your average {name} fell from {before:g} to {after:g} {m['unit']}.")
+            else:
+                lines.append(f"Your average {name} stayed at {after:g} {m['unit']}.")
+        days = report["days_counted"]
+        lines.append(f"You met your step target on {report['days_met']['steps']} of {days} days.")
+        lines.append(f"Your best day was {report['best_day']['date']} (score {report['best_day']['score']}) "
+                     f"and your lowest was {report['worst_day']['date']} (score {report['worst_day']['score']}).")
+        if report["weight"]:
+            lines.append(f"Your weight changed by {report['weight']['change']:+.1f} kg in this period.")
+        return lines
+
+    def report_to_text(self, report):
+        """Plain-text version of the report for 'Save as Text File'."""
+        title = "Weekly" if report["kind"] == "weekly" else "Monthly"
+        out = [f"{config.APP_NAME}: {title} progress report",
+               f"Period: {report['start']} to {report['end']}", ""]
+        if report["no_data"]:
+            return "\n".join(out + [report["message"], ""])
+        out.append(f"{'Metric':<18}{'Total':>12}{'Daily avg':>12}{'Previous avg':>14}  Change")
+        for m in report["metrics"]:
+            prev = "-" if m["previous_average"] is None else f"{m['previous_average']:g}"
+            avg = "-" if m["average"] is None else f"{m['average']:g}"
+            out.append(f"{m['name']:<18}{m['total']:>12g}{avg:>12}{prev:>14}  {m['change'] or '-'}")
+        out += ["", f"Average wellness score: {report['average_wellness']:g} / 100 "
+                    f"({report['wellness_change'] or 'no previous data'})",
+                f"Best day: {report['best_day']['date']} ({report['best_day']['score']})",
+                f"Lowest day: {report['worst_day']['date']} ({report['worst_day']['score']})",
+                "Days the target was met: " + ", ".join(
+                    f"{name} {report['days_met'][key]}" for key, _, name in TARGET_KEYS)]
+        if report["weight"]:
+            out.append(f"Weight: {report['weight']['first']:g} kg to {report['weight']['last']:g} kg "
+                       f"({report['weight']['change']:+.1f} kg)")
+        out += ["", "Summary:"] + [f"- {line}" for line in report["summary"]]
+        out += ["", config.WELLNESS_DISCLAIMER, ""]
+        return "\n".join(out)
+
+    # FR-15 charts
+    def chart_points(self, metric, rows):
+        """Values to draw and how many of them come from real records."""
+        if metric == "weight":
+            pts = [r for r in rows if r["weight"] is not None]
+            return [(r["date"], r["weight"]) for r in pts], len(pts)
+        if metric == "wellness":
+            pts = [r for r in rows if r["has_data"]]
+            return [(r["date"], r["wellness"]) for r in pts], len(pts)
+        key = {"steps": "steps", "water": "water", "sleep": "sleep"}[metric]
+        values = [(r["date"], r[key] or 0) for r in rows]  # missing days count as zero
+        return values, sum(1 for r in rows if (r[key] or 0) > 0)
+
+    def make_chart(self, metric, days, rows):
+        """PNG bytes for a metric over the given daily rows, or (None, message)."""
+        if metric not in config.CHART_METRICS:
+            raise ValueError(f"Unknown chart metric: {metric!r}")
+        points, real = self.chart_points(metric, rows)
+        if real < config.CHART_MIN_POINTS:
+            return None, ("Not enough data for this chart yet. Log at least "
+                          f"{config.CHART_MIN_POINTS} days of {config.CHART_METRICS[metric].lower()}.")
+        try:
+            return self._draw(metric, days, points, rows), None
+        except ImportError:
+            return None, "Charts need the matplotlib package. Run: pip install -r requirements.txt"
+
+    def _draw(self, metric, days, points, rows):
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        from matplotlib.figure import Figure
+        colours = {"weight": "#0f5e54", "steps": "#2f7d4a", "water": "#1f66c1",
+                   "sleep": "#5d4a94", "wellness": "#b4501d"}
+        units = {"weight": "kg", "steps": "steps", "water": "ml", "sleep": "hours", "wellness": "points"}
+        fig = Figure(figsize=(8, 4), dpi=110)
+        FigureCanvasAgg(fig)
+        ax = fig.add_subplot(111)
+        index = {r["date"]: i for i, r in enumerate(rows)}
+        xs = [index[d] for d, _ in points]
+        ys = [v for _, v in points]
+        if metric in ("weight", "wellness"):
+            ax.plot(xs, ys, color=colours[metric], marker="o", linewidth=2)
+        else:
+            ax.bar(xs, ys, color=colours[metric], width=0.8)
+            target_key = {"steps": "steps", "water": "water_ml", "sleep": "sleep_hours"}[metric]
+            ax.step(range(len(rows)), [r["targets"][target_key] for r in rows], where="mid",
+                    color="#a3001c", linestyle="--", linewidth=1.5, label="Target")
+            ax.legend(loc="upper left")
+        if metric == "wellness":
+            ax.set_ylim(0, 100)
+        ax.set_title(f"{config.CHART_METRICS[metric]}: last {days} days")
+        ax.set_xlabel("Date")
+        ax.set_ylabel(units[metric].capitalize())
+        every = max(1, len(rows) // 8)
+        ticks = list(range(0, len(rows), every))
+        ax.set_xticks(ticks)
+        ax.set_xticklabels([rows[i]["date"][5:] for i in ticks], rotation=45, ha="right")
+        ax.grid(axis="y", alpha=0.3)
+        fig.tight_layout()
+        buffer = io.BytesIO()
+        fig.savefig(buffer, format="png")
+        return buffer.getvalue()
+
+
+# ==========================================================================
+# Controllers
+# ==========================================================================
+
+
+class GoalProgress:
+    """FR-11 progress. From controllers/engagement_controller.py."""
+
+    def __init__(self, session, user_model, health_model, engagement_model, calc_service, db):
+        self.session = session
+        self.users = user_model
+        self.health = health_model
+        self.engagement = engagement_model
+        self.calc = calc_service
+        self.db = db
+
+    @property
+    def uid(self):
+        """Id of the logged-in user."""
+        return self.session.user_id
+
+    def goal_progress_value(self, goal, today):
+        """Current value of a goal: what the progress is measured against."""
+        kind = goal["goal_type"]
+        if kind == "weight":
+            weight = self.health.get_latest_weight(self.uid)
+            return weight if weight else goal["start_value"]
+        if kind == "total_steps":
+            return max(self.health.get_total_steps(self.uid) - goal["start_value"], 0)
+        week_start = (self.calc.to_date(today) - timedelta(days=6)).isoformat()
+        series = self.health.get_daily_series(self.uid, week_start, today)
+        if kind == "weekly_exercise":
+            return sum(day["active_minutes"] for day in series.values())
+        nights = [day["sleep"] for day in series.values() if day["sleep"] is not None]
+        return sum(nights) / len(nights) if nights else 0
+
+    def refresh_goals(self, today=None):
+        """Recompute every goal's percentage and status. Returns 'goal completed' notices."""
+        today = today or v.today_str()
+        notices = []
+        for goal in self.engagement.list_goals(self.uid):
+            if goal["status"] == "Completed":
+                continue
+            current = self.goal_progress_value(goal, today)
+            percent = self.calc.goal_percent(goal["goal_type"], current, goal["target_value"],
+                                             goal["start_value"])
+            status = self.calc.goal_status(goal["status"], percent, goal["deadline"], today)
+            if (percent, status) != (goal["completion_percentage"], goal["status"]):
+                self.engagement.set_goal_progress(self.uid, goal["goal_id"], percent, status)
+            if status == "Completed":
+                label = config.GOAL_TYPES[goal["goal_type"]][0]
+                notices.append(f"Goal completed: {label}. Well done!")
+        return notices
+
+
+class InsightController:
+    """FR-11 to FR-15. From controllers/insight_controller.py."""
+
+    def __init__(self, session, user_model, health_model, calc_service, db,
+                 engagement_model=None, engagement=None, reports=None):
+        self.session = session
+        self.users = user_model
+        self.health = health_model
+        self.calc = calc_service
+        self.db = db
+        self.engagement_model = engagement_model
+        self.engagement = engagement
+        self.reports = reports
+
+    @property
+    def uid(self):
+        """Id of the logged-in user."""
+        return self.session.user_id
+
+    def get_day_summary(self, date_text=None):
+        """Totals and percentages of one day against that day's targets."""
+        date, err = v.parse_date(date_text)
+        if err:
+            return Result(False, err)
+        t = self.users.get_targets(self.uid, date)
+        pct = self.calc.progress_percent
+        steps = self.health.get_steps(self.uid, date) or 0
+        minutes = self.health.get_daily_active_minutes(self.uid, date)
+        water = self.health.get_daily_water_total(self.uid, date)
+        sleep = self.health.get_sleep(self.uid, date)
+        latest = self.health.get_latest_weight_record(self.uid)
+        return Result(True, data={
+            "date": date,
+            "steps": {"current": steps, "target": t["steps"], "percent": pct(steps, t["steps"])},
+            "active_minutes": {"current": minutes, "target": t["active_minutes"],
+                               "percent": pct(minutes, t["active_minutes"])},
+            "calories": self.health.get_daily_calories(self.uid, date),
+            "water": {"current": water, "target": t["water_ml"], "percent": pct(water, t["water_ml"])},
+            "sleep": {"current": sleep["total_hours"] if sleep else 0, "target": t["sleep_hours"],
+                      "percent": pct(sleep["total_hours"], t["sleep_hours"]) if sleep else 0,
+                      "status": sleep["status"] if sleep else None},
+            "weight": latest,
+        })
+
+    def wellness_for(self, day):
+        """Wellness score and its four-line breakdown for a day summary."""
+        return self.calc.wellness_score(day["steps"]["percent"], day["active_minutes"]["percent"],
+                                        day["water"]["percent"], day["sleep"]["percent"])
+
+    def get_dashboard(self, date_text=None):
+        """Everything the dashboard shows for one date (default today)."""
+        date, err = v.parse_date(date_text)
+        if err:
+            return Result(False, err)
+        today = v.today_str()
+        notices = self.engagement.refresh_goals(today) if self.engagement else []
+        day = self.get_day_summary(date).data
+        data = {"day": day, "wellness": self.wellness_for(day), "is_today": date == today,
+                "previous_date": (self.calc.to_date(date) - timedelta(days=1)).isoformat(),
+                "next_date": None if date == today
+                else (self.calc.to_date(date) + timedelta(days=1)).isoformat(),
+                "goals": [g for g in self.goal_views(today) if g["status"] == "Active"],
+                "notices": notices}
+        if self.engagement:
+            data["streaks"] = self.engagement.get_streaks().data
+            if date == today:
+                data["challenge"] = self.engagement.get_challenge(today).data
+        return Result(True, data=data)
+
+    def goal_views(self, today=None):
+        """Goals with a label, unit and the days left, newest first."""
+        today = today or v.today_str()
+        views = []
+        for goal in self.engagement_model.list_goals(self.uid):
+            label, unit, _ = config.GOAL_TYPES[goal["goal_type"]]
+            views.append({**goal, "label": label, "unit": unit,
+                          "remaining_days": self.calc.days_remaining(goal["deadline"], today)})
+        return views
+
+    def list_goals(self):
+        """All goals after a fresh progress calculation."""
+        notices = self.engagement.refresh_goals()
+        return Result(True, data={"goals": self.goal_views(), "notices": notices})
+
+    def get_goal(self, goal_id):
+        """One goal with its label, or None."""
+        goal = self.engagement_model.get_goal(self.uid, goal_id)
+        if goal is None:
+            return None
+        label, unit, _ = config.GOAL_TYPES[goal["goal_type"]]
+        return {**goal, "label": label, "unit": unit}
+
+    def _check_goal(self, goal_type, target_text, deadline_text):
+        """(target, deadline, errors) for the goal form."""
+        errors = {}
+        label, unit, (low, high) = config.GOAL_TYPES[goal_type]
+        target, err = v.parse_float(target_text, f"Target ({unit})", low, high)
+        if err:
+            errors["target"] = err
+        deadline, err = v.parse_date(deadline_text, allow_future=True)
+        today = v.today_str()
+        if err or not (deadline_text or "").strip():
+            errors["deadline"] = err or "Deadline is required (YYYY-MM-DD)."
+        elif deadline <= today:
+            errors["deadline"] = "Deadline must be in the future."
+        elif deadline > (self.calc.to_date(today) + timedelta(days=config.GOAL_DEADLINE_MAX_DAYS)).isoformat():
+            errors["deadline"] = "Deadline must be within 10 years."
+        return target, deadline, errors
+
+    def _start_value(self, goal_type):
+        """Baseline stored with a new goal (starting weight or steps logged so far)."""
+        if goal_type == "weight":
+            return self.health.get_latest_weight(self.uid)
+        if goal_type == "total_steps":
+            return self.health.get_total_steps(self.uid)
+        return 0
+
+    def create_goal(self, goal_type, target_text, deadline_text):
+        """Validate and store a new goal."""
+        if goal_type not in config.GOAL_TYPES:
+            return Result(False, "Please choose a goal type from the list.",
+                          field_errors={"goal_type": "Please choose a goal type from the list."})
+        target, deadline, errors = self._check_goal(goal_type, target_text, deadline_text)
+        start = self._start_value(goal_type)
+        if goal_type == "weight" and not errors:
+            if not start:
+                errors["target"] = "Log your weight first so the goal has a starting point."
+            elif target == start:
+                errors["target"] = "The target weight must differ from your current weight."
+        if errors:
+            return Result(False, "Please correct the highlighted fields.", field_errors=errors)
+        goal = {"goal_type": goal_type, "target_value": target, "start_value": start,
+                "deadline": deadline, "status": "Active"}
+        current = self.engagement.goal_progress_value(goal, v.today_str())
+        percent = self.calc.goal_percent(goal_type, current, target, start)
+        status = self.calc.goal_status("Active", percent, deadline, v.today_str())
+        self.engagement_model.create_goal(self.uid, goal_type, target, start, deadline, percent, status)
+        notices = self.engagement.after_record_change()
+        return Result(True, "Goal created.", data={"notices": notices})
+
+    def update_goal(self, goal_id, target_text, deadline_text):
+        """Change the target and deadline of a goal; progress and status are recalculated."""
+        goal = self.engagement_model.get_goal(self.uid, goal_id)
+        if goal is None:
+            return Result(False, "That goal was not found.")
+        target, deadline, errors = self._check_goal(goal["goal_type"], target_text, deadline_text)
+        if goal["goal_type"] == "weight" and not errors and target == goal["start_value"]:
+            errors["target"] = "The target weight must differ from the starting weight."
+        if errors:
+            return Result(False, "Please correct the highlighted fields.", field_errors=errors)
+        changed = {**goal, "target_value": target, "deadline": deadline, "status": "Active"}
+        current = self.engagement.goal_progress_value(changed, v.today_str())
+        percent = self.calc.goal_percent(goal["goal_type"], current, target, goal["start_value"])
+        status = self.calc.goal_status("Active", percent, deadline, v.today_str())
+        self.engagement_model.update_goal(self.uid, goal_id, target, deadline, percent, status)
+        notices = self.engagement.after_record_change()
+        return Result(True, "Goal saved.", data={"notices": notices})
+
+    def delete_goal(self, goal_id):
+        """Delete a goal."""
+        if self.engagement_model.get_goal(self.uid, goal_id) is None:
+            return Result(False, "That goal was not found.")
+        self.engagement_model.delete_goal(self.uid, goal_id)
+        return Result(True, "Goal deleted.")
+
+    def _rows(self, start, end):
+        series = self.health.get_daily_series(self.uid, start, end)
+        return self.calc.day_rows(start, end, series, self.users.list_targets(self.uid))
+
+    def build_report(self, kind, anchor_text):
+        """Weekly or monthly report with a comparison to the previous period."""
+        if kind not in config.REPORT_PERIODS:
+            return Result(False, "Choose Weekly or Monthly.")
+        anchor, err = v.parse_date(anchor_text)
+        if err:
+            return Result(False, err, field_errors={"date": err})
+        today = v.today_str()
+        start, end = self.reports.period_bounds(kind, anchor)
+        rows = self._rows(start, min(end, today))
+        prev_start, prev_end = self.reports.previous_bounds(kind, start)
+        report = self.reports.build_report(kind, start, end, rows, self._rows(prev_start, prev_end))
+        return Result(True, data={"report": report, "anchor": anchor})
+
+    def report_text(self, kind, anchor_text):
+        """The report as plain text plus a file name for 'Save as Text File'."""
+        result = self.build_report(kind, anchor_text)
+        if not result.ok:
+            return result
+        report = result.data["report"]
+        return Result(True, data={"text": self.reports.report_to_text(report),
+                                  "filename": f"shft_{kind}_report_{report['start']}.txt"})
+
+    def build_chart(self, metric, days_text):
+        """PNG chart of one metric over the last 7, 30 or 90 days."""
+        if metric not in config.CHART_METRICS:
+            return Result(False, "Choose a metric from the list.")
+        days, err = v.parse_int(days_text, "Range (days)", min(config.CHART_RANGES), max(config.CHART_RANGES))
+        if err or days not in config.CHART_RANGES:
+            return Result(False, "Range must be 7, 30 or 90 days.")
+        today = v.today_str()
+        start = (self.calc.to_date(today) - timedelta(days=days - 1)).isoformat()
+        png, message = self.reports.make_chart(metric, days, self._rows(start, today))
+        if png is None:
+            return Result(False, message)
+        return Result(True, data={"png": png, "filename": f"shft_{metric}_{days}days.png"})
+
+
+# ==========================================================================
+# Views: web pages
+# ==========================================================================
+
+
+class Fr11To15Views:
+    """From views/dashboard_targets_view.py and views/insights_engagement_view.py."""
+
+    def __init__(self, app):
+        """Register the FR-11 to FR-15 pages (collected from the two view files)."""
+        app.jinja_env.globals.update(goal_types=config.GOAL_TYPES)
+        both = ["GET", "POST"]
+        rules = (
+            ("/", "dashboard", self.home, ["GET"]),
+            ("/goals", "goals", self.goals, both),
+            ("/goals/<int:goal_id>/edit", "goal_edit", self.goal_edit, both),
+            ("/goals/<int:goal_id>/delete", "goal_delete", self.goal_delete, both),
+            ("/reports", "reports", self.reports, ["GET"]),
+            ("/reports/download", "report_download", self.report_download, ["GET"]),
+            ("/charts", "charts", self.charts, ["GET"]),
+            ("/charts/download", "chart_download", self.chart_download, ["GET"]),
+        )
+        for rule, name, handler, methods in rules:
+            app.add_url_rule(rule, name, login_required(handler), methods=methods)
+
+    def home(self):
+        """Dashboard for the chosen date (today unless ?date= is given)."""
+        result = g.insight.get_dashboard(request.args.get("date"))
+        if not result.ok:
+            flash(result.message, "error")
+            result = g.insight.get_dashboard()
+        flash_notices(result.data)
+        return render_template("insight/dashboard.html", **result.data)
+
+    def goals(self):
+        """Goal list with progress, plus the New goal form."""
+        result = None
+        if request.method == "POST":
+            result = g.insight.create_goal(request.form.get("goal_type", ""),
+                                           request.form.get("target", ""), request.form.get("deadline", ""))
+            if result.ok:
+                show_status(result)
+                return redirect(url_for("goals"))
+        listing = g.insight.list_goals()
+        flash_notices(listing.data)
+        return render_template("engagement/goals.html", goals=listing.data["goals"], result=result,
+                               form=request.form if result else {})
+
+    def goal_edit(self, goal_id):
+        """Change the target and deadline of a goal."""
+        goal = g.insight.get_goal(goal_id) or abort(404)
+        result = None
+        if request.method == "POST":
+            result = g.insight.update_goal(goal_id, request.form.get("target", ""),
+                                           request.form.get("deadline", ""))
+            if result.ok:
+                show_status(result)
+                return redirect(url_for("goals"))
+        values = request.form if result else {"target": number(goal["target_value"]),
+                                              "deadline": goal["deadline"]}
+        return render_template("engagement/goal_edit.html", goal=goal, values=values, result=result)
+
+    def goal_delete(self, goal_id):
+        """Ask first, then delete."""
+        goal = g.insight.get_goal(goal_id) or abort(404)
+        if request.method == "POST":
+            show_status(g.insight.delete_goal(goal_id))
+            return redirect(url_for("goals"))
+        return render_template("engagement/confirm_delete.html", what=f"the goal \"{goal['label']}\"",
+                               back=url_for("goals"))
+
+    def reports(self):
+        """Weekly or monthly report with a comparison to the previous period."""
+        kind, anchor = request.args.get("kind", "weekly"), request.args.get("date", "")
+        result = g.insight.build_report(kind, anchor)
+        return render_template("insight/reports.html", result=result, kind=kind,
+                               anchor=result.data.get("anchor", anchor),
+                               report=result.data.get("report"))
+
+    def report_download(self):
+        """The same report as a text file."""
+        result = g.insight.report_text(request.args.get("kind", "weekly"), request.args.get("date", ""))
+        if not result.ok:
+            abort(400)
+        return Response(result.data["text"], mimetype="text/plain", headers={
+            "Content-Disposition": f"attachment; filename={result.data['filename']}"})
+
+    def charts(self):
+        """Pick a metric and a range; the chart is drawn into the page."""
+        metric, days = request.args.get("metric", "steps"), request.args.get("days", "7")
+        result = g.insight.build_chart(metric, days)
+        picture = base64.b64encode(result.data["png"]).decode() if result.ok else None
+        return render_template("insight/charts.html", result=result, picture=picture,
+                               metric=metric, days=days, metrics=config.CHART_METRICS,
+                               ranges=config.CHART_RANGES)
+
+    def chart_download(self):
+        """The chart as a PNG file."""
+        result = g.insight.build_chart(request.args.get("metric", ""), request.args.get("days", ""))
+        if not result.ok:
+            abort(400)
+        return Response(result.data["png"], mimetype="image/png", headers={
+            "Content-Disposition": f"attachment; filename={result.data['filename']}"})
+
+
+# ==========================================================================
+# HTML templates (views/...), they extend the shared layout.html
+# ==========================================================================
+TEMPLATES = {}
+
+TEMPLATES["engagement/goals.html"] = r'''{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Goals{% endblock %}
+{% block content %}
+<h1>Goals</h1>
+<p class="lead">Longer-term goals. The percentage is recalculated every time a related record is saved.</p>
+<section class="panel tone goal">
+  <h2>Your goals</h2>
+  {% if goals %}
+  <ul class="goal-list">
+    {% for goal in goals %}
+    <li>
+      <p><strong>{{ goal.label }}</strong>: {{ goal.target_value | number }} {{ goal.unit }} by {{ goal.deadline }}
+        <span class="chip {{ goal.status | lower }}">{{ goal.status }}</span></p>
+      {{ ui.meter("goal", goal.completion_percentage, goal.label ~ " progress") }}
+      <p class="hint">{{ goal.completion_percentage | number }}% complete.
+        {% if goal.status == "Active" %}{{ goal.remaining_days }} days remaining.{% endif %}</p>
+      <div class="row">
+        <a class="button" href="{{ url_for('goal_edit', goal_id=goal.goal_id) }}">Edit</a>
+        <a class="button" href="{{ url_for('goal_delete', goal_id=goal.goal_id) }}">Delete</a>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="readout">No goals yet. Add one below.</p>
+  {% endif %}
+</section>
+<section class="panel">
+  <h2>New goal</h2>
+  {{ ui.status(result) }}
+  <form method="post">
+    {{ ui.csrf() }}
+    <div class="field">
+      <label for="goal_type">Goal type</label>
+      <select id="goal_type" name="goal_type">
+        {% for key, info in goal_types.items() %}<option value="{{ key }}"{% if form.get("goal_type") == key %} selected{% endif %}>{{ info[0] }} ({{ info[1] }})</option>
+        {% endfor %}
+      </select>
+      {% if result and result.field_errors.get("goal_type") %}<p class="field-error">{{ result.field_errors["goal_type"] }}</p>{% endif %}
+    </div>
+    <div class="pair">
+      {{ ui.field("target", "Target value", form.get("target", ""), result, hint="Weight in kg, minutes per week, total steps, or hours per night", attrs={"inputmode": "decimal"}) }}
+      {{ ui.field("deadline", "Deadline", form.get("deadline", ""), result, type="date", hint="Must be a future date", attrs={"min": today}) }}
+    </div>
+    <button class="button primary">Add goal</button>
+  </form>
+</section>
+{% endblock %}
+'''
+
+TEMPLATES["engagement/goal_edit.html"] = r'''{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Edit goal{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block content %}
+<h1>Edit goal</h1>
+<section class="panel">
+  <h2>{{ goal.label }}</h2>
+  {{ ui.status(result) }}
+  <form method="post">
+    {{ ui.csrf() }}
+    {{ ui.field("target", "Target (" ~ goal.unit ~ ")", values.get("target", ""), result, attrs={"inputmode": "decimal"}) }}
+    {{ ui.field("deadline", "Deadline", values.get("deadline", ""), result, type="date", hint="Must be a future date", attrs={"min": today}) }}
+    <button class="button primary">Save goal</button>
+    <a class="button" href="{{ url_for('goals') }}">Cancel</a>
+  </form>
+</section>
+{% endblock %}
+'''
+
+TEMPLATES["engagement/confirm_delete.html"] = r'''{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Delete?{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block content %}
+<h1>Delete?</h1>
+<section class="panel confirm">
+  <p role="alert">Delete {{ what }}? This cannot be undone.</p>
+  <form method="post">
+    {{ ui.csrf() }}
+    <button class="button primary">Yes, delete</button>
+    <a class="button" href="{{ back }}">Cancel</a>
+  </form>
+</section>
+{% endblock %}
+'''
+
+TEMPLATES["insight/dashboard.html"] = r'''{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Dashboard{% endblock %}
+{% macro row(kind, name, value, goal, percent, page, action, extra=None) %}
+<li class="metric {{ kind }}">
+  <h2>{{ name }}</h2>
+  <p class="value"><strong>{{ value }}</strong> of {{ goal }}</p>
+  <a class="button" href="{{ url_for(page, date=day.date) }}">{{ action }}</a>
+  {{ ui.meter(kind, percent, name ~ " against target") }}
+  <p class="hint">{{ percent }}% of the target{% if extra %}. {{ extra }}{% endif %}</p>
+</li>
+{% endmacro %}
+{% block content %}
+<h1>Dashboard</h1>
+<nav class="datebar" aria-label="Choose a day">
+  <a class="button" href="{{ url_for('dashboard', date=previous_date) }}">&larr; Previous</a>
+  <form method="get" action="{{ url_for('dashboard') }}">
+    <label for="day-pick" class="offscreen">Date</label>
+    <input id="day-pick" name="date" type="date" value="{{ day.date }}" min="{{ earliest_date }}" max="{{ today }}">
+    <button class="button">Go</button>
+  </form>
+  {% if next_date %}<a class="button" href="{{ url_for('dashboard', date=next_date) }}">Next &rarr;</a>
+  {% else %}<span class="hint">Today</span>{% endif %}
+</nav>
+<p class="lead">{{ day.date }}{% if is_today %} (today){% endif %}</p>
+
+<section class="panel tone score {{ wellness.label | lower | replace(' ', '-') }}">
+  <h2>Wellness score</h2>
+  <p class="readout"><strong>Wellness Score: {{ wellness.score }} / 100</strong> ({{ wellness.label }})</p>
+  {{ ui.meter("score", wellness.score, "Wellness score") }}
+  <details>
+    <summary>How is this calculated?</summary>
+    <ul class="breakdown">
+      {% for part in wellness.components %}
+      <li>{{ part.name }}: {{ part.points }} of {{ part.max }} points ({{ part.percent }}% of the target)</li>
+      {% endfor %}
+    </ul>
+    <p class="hint">{{ wellness.disclaimer }} A missing record counts as zero for that part.</p>
+  </details>
+</section>
+
+<ul class="panel metrics">
+  {{ row("steps", "Steps", "{:,}".format(day.steps.current), "{:,}".format(day.steps.target), day.steps.percent, "log_steps", "Log steps") }}
+  {{ row("exercise", "Active minutes", day.active_minutes.current, day.active_minutes.target ~ " min", day.active_minutes.percent, "log_exercise", "Log exercise", "About " ~ day.calories ~ " kcal burned (estimate)") }}
+  {{ row("water", "Water", "{:,}".format(day.water.current), "{:,}".format(day.water.target) ~ " ml", day.water.percent, "log_water", "Log water") }}
+  {{ row("sleep", "Sleep", day.sleep.current | number, (day.sleep.target | number) ~ " h", day.sleep.percent, "log_sleep", "Log sleep", day.sleep.status) }}
+</ul>
+
+<section class="panel tone weight">
+  <h2>Weight and BMI</h2>
+  {% if day.weight %}
+  <p class="readout"><strong>{{ day.weight.weight_kg | number }} kg</strong> on {{ day.weight.date }}.
+    {% if day.weight.bmi %}BMI {{ day.weight.bmi | number }} ({{ day.weight.bmi_category }}), a general indicator only.
+    {% else %}Add your height in My profile to see BMI.{% endif %}</p>
+  {% else %}
+  <p class="readout">No weight logged yet.</p>
+  {% endif %}
+  <a class="button" href="{{ url_for('log_weight', date=day.date) }}">Log weight</a>
+</section>
+
+{% if challenge %}
+<section class="panel tone challenge {{ challenge.status | lower }}">
+  <h2>Today's challenge <span class="chip {{ challenge.status | lower }}">{{ challenge.status }}</span></h2>
+  <p class="readout">{{ challenge.text }}</p>
+  {% if challenge.status in ("Pending", "Accepted") %}
+  <div class="row">
+    {% if challenge.status == "Pending" %}
+    <form method="post" action="{{ url_for('challenge', action='accept') }}">{{ ui.csrf() }}<button class="button primary">Accept</button></form>
+    {% endif %}
+    <form method="post" action="{{ url_for('challenge', action='skip') }}">{{ ui.csrf() }}<button class="button">Skip</button></form>
+  </div>
+  {% endif %}
+  <details>
+    <summary>Show suggestions</summary>
+    <ul>{% for tip in challenge.suggestions %}<li>{{ tip }}</li>{% endfor %}</ul>
+    <p class="hint">{{ challenge.guidance }}</p>
+  </details>
+</section>
+{% endif %}
+
+<section class="panel tone streak">
+  <h2>Streaks</h2>
+  <p class="readout">Consistency streak: <strong>{{ streaks.consistency.current }}</strong> days (longest {{ streaks.consistency.longest }}).
+    Logging streak: <strong>{{ streaks.logging.current }}</strong> days (longest {{ streaks.logging.longest }}).</p>
+  <a class="button" href="{{ url_for('streaks') }}">Streak details</a>
+</section>
+
+<section class="panel tone goal">
+  <h2>Active goals</h2>
+  {% if goals %}
+  <ul class="goal-list">
+    {% for goal in goals %}
+    <li>
+      <p><strong>{{ goal.label }}</strong>: {{ goal.target_value | number }} {{ goal.unit }} by {{ goal.deadline }} ({{ goal.remaining_days }} days left)</p>
+      {{ ui.meter("goal", goal.completion_percentage, goal.label ~ " progress") }}
+      <p class="hint">{{ goal.completion_percentage | number }}% complete</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="readout">No active goals yet.</p>
+  {% endif %}
+  <a class="button" href="{{ url_for('goals') }}">Manage goals</a>
+</section>
+{% endblock %}
+'''
+
+TEMPLATES["insight/reports.html"] = r'''{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<h1>Progress reports</h1>
+<p class="lead">Weekly reports run Monday to Sunday. Averages count the days that have records.</p>
+<section class="panel">
+  <h2>Choose a period</h2>
+  {% if not result.ok %}<p class="notice error" role="alert">{{ result.message }}</p>{% endif %}
+  <form method="get" action="{{ url_for('reports') }}">
+    <fieldset>
+      <legend>Period</legend>
+      <label><input type="radio" name="kind" value="weekly"{% if kind != "monthly" %} checked{% endif %}> Weekly</label>
+      <label><input type="radio" name="kind" value="monthly"{% if kind == "monthly" %} checked{% endif %}> Monthly</label>
+    </fieldset>
+    {{ ui.field("date", "A day in the period", anchor, type="date", hint="Leave empty for today", attrs={"min": earliest_date, "max": today}) }}
+    <button class="button primary">Generate</button>
+    {% if report %}<a class="button" href="{{ url_for('report_download', kind=kind, date=anchor) }}">Save as text file</a>{% endif %}
+  </form>
+</section>
+{% if report %}
+<section class="panel">
+  <h2>{{ "Weekly" if report.kind == "weekly" else "Monthly" }} report: {{ report.start }} to {{ report.end }}</h2>
+  {% if report.no_data %}
+  <p class="readout">{{ report.message }}</p>
+  {% else %}
+  <div class="table-wrap">
+  <table>
+    <caption class="offscreen">Totals and averages</caption>
+    <thead><tr><th scope="col">Metric</th><th scope="col">Total</th><th scope="col">Daily average</th><th scope="col">Previous average</th><th scope="col">Change</th></tr></thead>
+    <tbody>
+      {% for m in report.metrics %}
+      <tr>
+        <th scope="row">{{ m.name }}</th>
+        <td>{{ m.total | number }} {{ m.unit }}</td>
+        <td>{{ (m.average | number) if m.average is not none else "-" }}</td>
+        <td>{{ (m.previous_average | number) if m.previous_average is not none else "-" }}</td>
+        <td>{{ m.change or "No previous data" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <ul class="facts">
+    <li>Average wellness score: <strong>{{ report.average_wellness | number }} / 100</strong> ({{ report.wellness_change or "no previous data" }})</li>
+    <li>Best day: {{ report.best_day.date }} (score {{ report.best_day.score }}). Lowest day: {{ report.worst_day.date }} (score {{ report.worst_day.score }}).</li>
+    <li>Days the target was met: steps {{ report.days_met.steps }}, active minutes {{ report.days_met.active_minutes }}, water {{ report.days_met.water }}, sleep {{ report.days_met.sleep }} (of {{ report.days_counted }} days).</li>
+    <li>{% if report.weight %}Weight: {{ report.weight.first | number }} kg to {{ report.weight.last | number }} kg ({{ "{:+.1f}".format(report.weight.change) }} kg).{% else %}Weight change: not enough weight records in this period.{% endif %}</li>
+  </ul>
+  <h3>Summary</h3>
+  <ul>{% for line in report.summary %}<li>{{ line }}</li>{% endfor %}</ul>
+  <p class="hint">Sleep averages count the nights you logged. The wellness score is a general indicator, not a medical assessment.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+'''
+
+TEMPLATES["insight/charts.html"] = r'''{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Charts{% endblock %}
+{% block content %}
+<h1>Progress charts</h1>
+<section class="panel">
+  <h2>Choose a chart</h2>
+  <form method="get" action="{{ url_for('charts') }}">
+    <div class="pair">
+      <div class="field">
+        <label for="metric">Metric</label>
+        <select id="metric" name="metric">
+          {% for key, label in metrics.items() %}<option value="{{ key }}"{% if key == metric %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="days">Range</label>
+        <select id="days" name="days">
+          {% for n in ranges %}<option value="{{ n }}"{% if n | string == days %} selected{% endif %}>Last {{ n }} days</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <button class="button primary">Show chart</button>
+    {% if picture %}<a class="button" href="{{ url_for('chart_download', metric=metric, days=days) }}">Save as PNG</a>{% endif %}
+  </form>
+</section>
+<section class="panel">
+  {% if picture %}
+  <img class="chart" alt="{{ metrics[metric] }} over the last {{ days }} days" src="data:image/png;base64,{{ picture }}">
+  <p class="hint">Dashed red line: your daily target (steps, water, sleep). Days without a record count as zero in bar charts.</p>
+  {% else %}
+  <p class="notice warn" role="status">{{ result.message }}</p>
+  {% endif %}
+</section>
+{% endblock %}
+'''
