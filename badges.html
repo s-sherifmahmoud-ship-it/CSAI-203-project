@@ -1,0 +1,26 @@
+{% extends "layout.html" %}
+{% block title %}Badges{% endblock %}
+{% block content %}
+<h1>Badges</h1>
+<p class="lead">Each badge is earned once. Deleting records never takes a badge away.</p>
+<section class="panel tone badge">
+  <h2>Earned ({{ earned | length }})</h2>
+  {% if earned %}
+  <ul class="badge-grid">
+    {% for badge in earned %}
+    <li class="badge earned"><strong>{{ badge.name }}</strong><br>{{ badge.description }}<br><span class="hint">Earned on {{ badge.date_earned }}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="readout">No badges yet. Save your first record to earn one.</p>{% endif %}
+</section>
+<section class="panel">
+  <h2>Locked ({{ locked | length }})</h2>
+  {% if locked %}
+  <ul class="badge-grid">
+    {% for badge in locked %}
+    <li class="badge locked"><strong>{{ badge.name }}</strong><br><span class="hint">To unlock: {{ badge.description }}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="readout">Every badge is unlocked.</p>{% endif %}
+</section>
+{% endblock %}

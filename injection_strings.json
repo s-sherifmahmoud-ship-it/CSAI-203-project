@@ -1,0 +1,1 @@
+["' OR '1'='1", "' OR 1=1 --", "admin'--", "'; DROP TABLE users; --", "\" OR \"\"=\"", "1; SELECT * FROM users", "' UNION SELECT password_hash, salt FROM users --"]

@@ -1,0 +1,15 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Delete?{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block content %}
+<h1>Delete?</h1>
+<section class="panel confirm">
+  <p role="alert">Delete {{ what }}? This cannot be undone.</p>
+  <form method="post">
+    {{ ui.csrf() }}
+    <button class="button primary">Yes, delete</button>
+    <a class="button" href="{{ back }}">Cancel</a>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Charts{% endblock %}
+{% block content %}
+<h1>Progress charts</h1>
+<section class="panel">
+  <h2>Choose a chart</h2>
+  <form method="get" action="{{ url_for('charts') }}">
+    <div class="pair">
+      <div class="field">
+        <label for="metric">Metric</label>
+        <select id="metric" name="metric">
+          {% for key, label in metrics.items() %}<option value="{{ key }}"{% if key == metric %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="days">Range</label>
+        <select id="days" name="days">
+          {% for n in ranges %}<option value="{{ n }}"{% if n | string == days %} selected{% endif %}>Last {{ n }} days</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <button class="button primary">Show chart</button>
+    {% if picture %}<a class="button" href="{{ url_for('chart_download', metric=metric, days=days) }}">Save as PNG</a>{% endif %}
+  </form>
+</section>
+<section class="panel">
+  {% if picture %}
+  <img class="chart" alt="{{ metrics[metric] }} over the last {{ days }} days" src="data:image/png;base64,{{ picture }}">
+  <p class="hint">Dashed red line: your daily target (steps, water, sleep). Days without a record count as zero in bar charts.</p>
+  {% else %}
+  <p class="notice warn" role="status">{{ result.message }}</p>
+  {% endif %}
+</section>
+{% endblock %}

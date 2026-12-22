@@ -1,0 +1,56 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<h1>Progress reports</h1>
+<p class="lead">Weekly reports run Monday to Sunday. Averages count the days that have records.</p>
+<section class="panel">
+  <h2>Choose a period</h2>
+  {% if not result.ok %}<p class="notice error" role="alert">{{ result.message }}</p>{% endif %}
+  <form method="get" action="{{ url_for('reports') }}">
+    <fieldset>
+      <legend>Period</legend>
+      <label><input type="radio" name="kind" value="weekly"{% if kind != "monthly" %} checked{% endif %}> Weekly</label>
+      <label><input type="radio" name="kind" value="monthly"{% if kind == "monthly" %} checked{% endif %}> Monthly</label>
+    </fieldset>
+    {{ ui.field("date", "A day in the period", anchor, type="date", hint="Leave empty for today", attrs={"min": earliest_date, "max": today}) }}
+    <button class="button primary">Generate</button>
+    {% if report %}<a class="button" href="{{ url_for('report_download', kind=kind, date=anchor) }}">Save as text file</a>{% endif %}
+  </form>
+</section>
+{% if report %}
+<section class="panel">
+  <h2>{{ "Weekly" if report.kind == "weekly" else "Monthly" }} report: {{ report.start }} to {{ report.end }}</h2>
+  {% if report.no_data %}
+  <p class="readout">{{ report.message }}</p>
+  {% else %}
+  <div class="table-wrap">
+  <table>
+    <caption class="offscreen">Totals and averages</caption>
+    <thead><tr><th scope="col">Metric</th><th scope="col">Total</th><th scope="col">Daily average</th><th scope="col">Previous average</th><th scope="col">Change</th></tr></thead>
+    <tbody>
+      {% for m in report.metrics %}
+      <tr>
+        <th scope="row">{{ m.name }}</th>
+        <td>{{ m.total | number }} {{ m.unit }}</td>
+        <td>{{ (m.average | number) if m.average is not none else "-" }}</td>
+        <td>{{ (m.previous_average | number) if m.previous_average is not none else "-" }}</td>
+        <td>{{ m.change or "No previous data" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <ul class="facts">
+    <li>Average wellness score: <strong>{{ report.average_wellness | number }} / 100</strong> ({{ report.wellness_change or "no previous data" }})</li>
+    <li>Best day: {{ report.best_day.date }} (score {{ report.best_day.score }}). Lowest day: {{ report.worst_day.date }} (score {{ report.worst_day.score }}).</li>
+    <li>Days the target was met: steps {{ report.days_met.steps }}, active minutes {{ report.days_met.active_minutes }}, water {{ report.days_met.water }}, sleep {{ report.days_met.sleep }} (of {{ report.days_counted }} days).</li>
+    <li>{% if report.weight %}Weight: {{ report.weight.first | number }} kg to {{ report.weight.last | number }} kg ({{ "{:+.1f}".format(report.weight.change) }} kg).{% else %}Weight change: not enough weight records in this period.{% endif %}</li>
+  </ul>
+  <h3>Summary</h3>
+  <ul>{% for line in report.summary %}<li>{{ line }}</li>{% endfor %}</ul>
+  <p class="hint">Sleep averages count the nights you logged. The wellness score is a general indicator, not a medical assessment.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

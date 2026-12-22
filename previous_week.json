@@ -1,0 +1,8 @@
+{
+  "description": "A quieter week used as the 'previous period' in report comparisons.",
+  "days": [
+    {"offset": -6, "steps": 3000, "exercise": [],                          "water": [500],  "sleep": 6.0, "weight": 71.0},
+    {"offset": -4, "steps": 5000, "exercise": [["Walking", 15, "Light"]],  "water": [1000], "sleep": 6.5, "weight": null},
+    {"offset": -2, "steps": 4000, "exercise": [],                          "water": [750],  "sleep": 6.0, "weight": 70.5}
+  ]
+}

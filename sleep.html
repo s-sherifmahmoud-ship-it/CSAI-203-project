@@ -1,0 +1,44 @@
+{% extends "health/base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Sleep{% endblock %}
+{% block tone %}sleep{% endblock %}
+{% block panel %}
+<h2>Sleep</h2>
+{% if summary.sleep.status %}
+<p class="readout"><strong>{{ summary.sleep.current | number }} h</strong> of {{ summary.sleep.target | number }} h on {{ date }}. {{ summary.sleep.status }}.</p>
+{% else %}
+<p class="readout">No sleep logged for {{ date }}. Your target is {{ summary.sleep.target | number }} h.</p>
+{% endif %}
+{{ ui.meter("sleep", summary.sleep.percent, "Sleep against target") }}
+{% if result and result.needs_confirmation %}
+<form method="post" class="confirm">
+  <p role="alert">{{ result.message }}</p>
+  {{ ui.csrf() }}
+  {% for name in ("date", "mode", "bed_time", "wake_time", "hours") %}
+  <input type="hidden" name="{{ name }}" value="{{ form.get(name, '') }}">
+  {% endfor %}
+  <button class="button primary" name="replace" value="yes">Replace</button>
+  <a href="{{ url_for('log_sleep', date=date) }}">Cancel</a>
+</form>
+{% else %}
+{{ ui.status(result) }}
+<form method="post">
+  {{ ui.csrf() }}
+  {{ ui.date_field(date_value, today, earliest_date, result) }}
+  {% set mode = form.get("mode", "times") %}
+  <fieldset>
+    <legend><label><input type="radio" id="mode-times" name="mode" value="times"{% if mode == "times" %} checked{% endif %}> Bed time and wake time</label></legend>
+    {% if result and result.field_errors.get("times") %}<p class="field-error">{{ result.field_errors["times"] }}</p>{% endif %}
+    <div class="pair">
+      {{ ui.field("bed_time", "Bed time", form.get("bed_time", ""), type="time", attrs={"data-selects": "mode-times"}) }}
+      {{ ui.field("wake_time", "Wake time", form.get("wake_time", ""), type="time", attrs={"data-selects": "mode-times"}) }}
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend><label><input type="radio" id="mode-hours" name="mode" value="hours"{% if mode == "hours" %} checked{% endif %}> Total hours</label></legend>
+    {{ ui.field("hours", "Hours slept", form.get("hours", ""), result, hint="0.5 to 24", attrs={"inputmode": "decimal", "data-selects": "mode-hours"}) }}
+  </fieldset>
+  <button class="button primary">Save sleep</button>
+</form>
+{% endif %}
+{% endblock %}

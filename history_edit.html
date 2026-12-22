@@ -1,0 +1,47 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Edit record{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block content %}
+<h1>Edit {{ record.kind_label | lower }} record</h1>
+<section class="panel">
+  <p class="hint">Now: {{ record.summary }} on {{ record.date }}. The same rules apply as when you add a record.</p>
+  {{ ui.status(result) }}
+  {% if result and result.data.get("needs_profile") %}<p><a href="{{ url_for('profile') }}">Add your weight in My profile</a></p>{% endif %}
+  <form method="post">
+    {{ ui.csrf() }}
+    {{ ui.field("date", "Date", values.get("date", ""), result, type="date", attrs={"min": earliest_date, "max": today}) }}
+    {% if kind == "steps" %}
+    {{ ui.field("steps", "Steps", values.get("steps", ""), result, hint="0 to 100,000", attrs={"inputmode": "numeric"}) }}
+    {% elif kind == "exercise" %}
+    {{ ui.select("type", "Exercise type", types, values.get("type", ""), result) }}
+    <div class="pair">
+      {{ ui.field("minutes", "Duration (minutes)", values.get("minutes", ""), result, hint="1 to 600", attrs={"inputmode": "numeric"}) }}
+      {{ ui.select("intensity", "Intensity", intensities, values.get("intensity", "Moderate"), result) }}
+    </div>
+    {{ ui.field("note", "Note (optional)", values.get("note", ""), result, attrs={"maxlength": 200}) }}
+    <p class="hint">Calories are recalculated when you save.</p>
+    {% elif kind == "water" %}
+    {{ ui.field("amount", "Amount (ml)", values.get("amount", ""), result, hint="1 to 5,000", attrs={"inputmode": "numeric"}) }}
+    {% elif kind == "sleep" %}
+    {% set mode = values.get("mode", "hours") %}
+    <fieldset>
+      <legend><label><input type="radio" name="mode" value="times"{% if mode == "times" %} checked{% endif %}> Bed time and wake time</label></legend>
+      {% if result and result.field_errors.get("times") %}<p class="field-error">{{ result.field_errors["times"] }}</p>{% endif %}
+      <div class="pair">
+        {{ ui.field("bed_time", "Bed time", values.get("bed_time", ""), type="time") }}
+        {{ ui.field("wake_time", "Wake time", values.get("wake_time", ""), type="time") }}
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend><label><input type="radio" name="mode" value="hours"{% if mode == "hours" %} checked{% endif %}> Total hours</label></legend>
+      {{ ui.field("hours", "Hours slept", values.get("hours", ""), result, hint="0.5 to 24", attrs={"inputmode": "decimal"}) }}
+    </fieldset>
+    {% else %}
+    {{ ui.field("weight", "Weight (kg)", values.get("weight", ""), result, hint="20 to 300", attrs={"inputmode": "decimal"}) }}
+    {% endif %}
+    <button class="button primary">Save changes</button>
+    <a class="button" href="{{ url_for('history') }}">Cancel</a>
+  </form>
+</section>
+{% endblock %}

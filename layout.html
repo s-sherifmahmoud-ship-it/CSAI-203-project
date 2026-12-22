@@ -1,0 +1,57 @@
+{%- import "macros.html" as ui -%}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} - SHFT</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f5e54'/%3E%3Cpath d='M6 17h5l3-8 4 14 3-6h5' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body{% if user %} data-reminders-url="{{ url_for('reminders_due') }}" data-poll-seconds="{{ poll_seconds }}" data-csrf="{{ csrf_token() }}"{% endif %}>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('dashboard') if user else url_for('login') }}">SHFT</a>
+    {% if user %}
+    <nav aria-label="Main">
+      {% for endpoint, label, prefixes in nav_items %}
+      {% set ns = namespace(here=false) %}
+      {% for prefix in prefixes %}{% if (request.endpoint or '').startswith(prefix) %}{% set ns.here = true %}{% endif %}{% endfor %}
+      <a href="{{ url_for(endpoint) }}"{% if ns.here %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <form class="account" method="post" action="{{ url_for('logout') }}">
+      {{ ui.csrf() }}
+      <span>Signed in as {{ user.full_name }}</span>
+      <button class="button">Log out</button>
+    </form>
+    {% endif %}
+  </header>
+  <main class="{% block width %}{% endblock %}">
+    {% set flashed = get_flashed_messages(with_categories=true) %}
+    {% for category, message in flashed if category != 'badge' %}
+    <p class="notice {{ category }}" role="status">{{ message }}</p>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+  {% set badges = flashed | selectattr(0, "equalto", "badge") | list %}
+  {% if badges %}
+  <dialog id="badge-dialog" class="popup" open aria-labelledby="badge-title">
+    <h2 id="badge-title">Achievement unlocked</h2>
+    {% for category, message in badges %}<p>{{ message }}</p>{% endfor %}
+    <form method="dialog"><button class="button primary">Great</button></form>
+  </dialog>
+  {% endif %}
+  {% if user %}
+  <dialog id="reminder-dialog" class="popup" aria-labelledby="reminder-title">
+    <h2 id="reminder-title">Reminder</h2>
+    <p id="reminder-text"></p>
+    <p class="hint" id="reminder-note"></p>
+    <div class="row">
+      <button class="button primary" type="button" data-reminder-action="done">Done</button>
+      <button class="button" type="button" data-reminder-action="snooze">Snooze 10 minutes</button>
+    </div>
+  </dialog>
+  {% endif %}
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

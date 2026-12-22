@@ -1,0 +1,33 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Streaks{% endblock %}
+{% block content %}
+<h1>Streaks</h1>
+<p class="lead">Small steps, every day. A streak counts consecutive days; it is only lost after a whole day is missed.</p>
+<section class="panel tone streak">
+  <h2>Consistency streak</h2>
+  <p class="readout">Current streak: <strong>{{ data.consistency.current }} days</strong>. Longest: {{ data.consistency.longest }} days.</p>
+  <p class="hint">A day counts when you reach: {{ data.criterion_label }}.</p>
+  {% if data.next_milestone %}<p>Next milestone: {{ data.next_milestone }} days.</p>{% else %}<p>You have reached every milestone.</p>{% endif %}
+  <p class="hint">Milestones: {{ data.milestones | join(", ") }} days.</p>
+</section>
+<section class="panel tone streak">
+  <h2>Logging streak</h2>
+  <p class="readout">Current streak: <strong>{{ data.logging.current }} days</strong>. Longest: {{ data.logging.longest }} days.</p>
+  <p class="hint">A day counts when you save any record.</p>
+</section>
+<section class="panel">
+  <h2>Choose the streak rule</h2>
+  <form method="post">
+    {{ ui.csrf() }}
+    <div class="field">
+      <label for="criterion">A day counts for the consistency streak when you reach</label>
+      <select id="criterion" name="criterion">
+        {% for key, label in data.options.items() %}<option value="{{ key }}"{% if key == data.criterion %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="button primary">Save rule</button>
+  </form>
+</section>
+{% endblock %}

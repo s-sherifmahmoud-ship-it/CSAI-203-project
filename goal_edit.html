@@ -1,0 +1,18 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Edit goal{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block content %}
+<h1>Edit goal</h1>
+<section class="panel">
+  <h2>{{ goal.label }}</h2>
+  {{ ui.status(result) }}
+  <form method="post">
+    {{ ui.csrf() }}
+    {{ ui.field("target", "Target (" ~ goal.unit ~ ")", values.get("target", ""), result, attrs={"inputmode": "decimal"}) }}
+    {{ ui.field("deadline", "Deadline", values.get("deadline", ""), result, type="date", hint="Must be a future date", attrs={"min": today}) }}
+    <button class="button primary">Save goal</button>
+    <a class="button" href="{{ url_for('goals') }}">Cancel</a>
+  </form>
+</section>
+{% endblock %}

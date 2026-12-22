@@ -1,0 +1,88 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Reminders{% endblock %}
+{% macro reminder_fields(form, days, result) %}
+{{ ui.field("title", "Title", form.get("title", ""), result, attrs={"maxlength": 100}) }}
+<div class="pair">
+  {{ ui.field("time", "Time of day", form.get("time", ""), result, type="time") }}
+  {{ ui.select("category", "Category", reminder_categories, form.get("category", "Water"), result) }}
+</div>
+{% set repeat = form.get("repeat", "daily") %}
+<fieldset>
+  <legend>Repeat</legend>
+  <label><input type="radio" name="repeat" value="daily"{% if repeat == "daily" %} checked{% endif %}> Every day</label>
+  <label><input type="radio" name="repeat" value="days"{% if repeat == "days" %} checked{% endif %}> Selected weekdays</label>
+  <div class="row weekdays">
+    {% for day in weekdays %}<label><input type="checkbox" name="days" value="{{ day }}"{% if day in days %} checked{% endif %}> {{ day }}</label>{% endfor %}
+  </div>
+  {% if result and result.field_errors.get("days") %}<p class="field-error">{{ result.field_errors["days"] }}</p>{% endif %}
+  {% if result and result.field_errors.get("repeat") %}<p class="field-error">{{ result.field_errors["repeat"] }}</p>{% endif %}
+</fieldset>
+{% endmacro %}
+{% block content %}
+<h1>Reminders</h1>
+<p class="lead">A popup appears at the due time while SHFT is open in your browser. Reminders are text you write yourself and never give medical advice.</p>
+
+{% if missed %}
+<section class="panel tone goal" aria-labelledby="missed-title">
+  <h2 id="missed-title">Missed</h2>
+  <p class="hint">These came due before you logged in.</p>
+  <ul class="goal-list">
+    {% for item in missed %}
+    <li>
+      <p><strong>{{ item.title }}</strong> <span class="chip expired">Missed</span> {{ item.missed_at }}</p>
+      <form method="post" action="{{ url_for('reminder_respond', reminder_id=item.reminder_id) }}">
+        {{ ui.csrf() }}<input type="hidden" name="action" value="done">
+        <button class="button">Done</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>Your reminders</h2>
+  {% if reminders %}
+  <div class="table-wrap">
+  <table>
+    <caption class="offscreen">Your reminders</caption>
+    <thead><tr><th scope="col">Title</th><th scope="col">Time</th><th scope="col">Repeat</th><th scope="col">Category</th><th scope="col">On</th><th scope="col">Actions</th></tr></thead>
+    <tbody>
+      {% for r in reminders %}
+      <tr>
+        <td>{{ r.title }}</td>
+        <td>{{ r.time_of_day }}</td>
+        <td>{{ r.repeat_days }}</td>
+        <td>{{ r.category }}</td>
+        <td>
+          <form method="post" action="{{ url_for('reminder_toggle', reminder_id=r.reminder_id) }}">
+            {{ ui.csrf() }}
+            <input type="hidden" name="enabled" value="{{ 'no' if r.is_enabled else 'yes' }}">
+            <button class="button">{{ "On: turn off" if r.is_enabled else "Off: turn on" }}</button>
+          </form>
+        </td>
+        <td class="actions">
+          <a href="{{ url_for('reminder_edit', reminder_id=r.reminder_id) }}">Edit</a>
+          <a href="{{ url_for('reminder_delete', reminder_id=r.reminder_id) }}">Delete</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="readout">No reminders yet.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>New reminder</h2>
+  {{ ui.status(result) }}
+  <form method="post">
+    {{ ui.csrf() }}
+    {{ reminder_fields(form, days, result) }}
+    <button class="button primary">Add reminder</button>
+  </form>
+</section>
+{% endblock %}

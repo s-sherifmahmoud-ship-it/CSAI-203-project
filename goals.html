@@ -1,0 +1,49 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Goals{% endblock %}
+{% block content %}
+<h1>Goals</h1>
+<p class="lead">Longer-term goals. The percentage is recalculated every time a related record is saved.</p>
+<section class="panel tone goal">
+  <h2>Your goals</h2>
+  {% if goals %}
+  <ul class="goal-list">
+    {% for goal in goals %}
+    <li>
+      <p><strong>{{ goal.label }}</strong>: {{ goal.target_value | number }} {{ goal.unit }} by {{ goal.deadline }}
+        <span class="chip {{ goal.status | lower }}">{{ goal.status }}</span></p>
+      {{ ui.meter("goal", goal.completion_percentage, goal.label ~ " progress") }}
+      <p class="hint">{{ goal.completion_percentage | number }}% complete.
+        {% if goal.status == "Active" %}{{ goal.remaining_days }} days remaining.{% endif %}</p>
+      <div class="row">
+        <a class="button" href="{{ url_for('goal_edit', goal_id=goal.goal_id) }}">Edit</a>
+        <a class="button" href="{{ url_for('goal_delete', goal_id=goal.goal_id) }}">Delete</a>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="readout">No goals yet. Add one below.</p>
+  {% endif %}
+</section>
+<section class="panel">
+  <h2>New goal</h2>
+  {{ ui.status(result) }}
+  <form method="post">
+    {{ ui.csrf() }}
+    <div class="field">
+      <label for="goal_type">Goal type</label>
+      <select id="goal_type" name="goal_type">
+        {% for key, info in goal_types.items() %}<option value="{{ key }}"{% if form.get("goal_type") == key %} selected{% endif %}>{{ info[0] }} ({{ info[1] }})</option>
+        {% endfor %}
+      </select>
+      {% if result and result.field_errors.get("goal_type") %}<p class="field-error">{{ result.field_errors["goal_type"] }}</p>{% endif %}
+    </div>
+    <div class="pair">
+      {{ ui.field("target", "Target value", form.get("target", ""), result, hint="Weight in kg, minutes per week, total steps, or hours per night", attrs={"inputmode": "decimal"}) }}
+      {{ ui.field("deadline", "Deadline", form.get("deadline", ""), result, type="date", hint="Must be a future date", attrs={"min": today}) }}
+    </div>
+    <button class="button primary">Add goal</button>
+  </form>
+</section>
+{% endblock %}

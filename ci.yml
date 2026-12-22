@@ -1,0 +1,75 @@
+name: CI
+
+# Runs on every push and pull request: compile check, the 12 unit test scripts against a real
+# MySQL server, then a Docker build and a start-up check.
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    name: Unit tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      SHFT_MYSQL_HOST: 127.0.0.1
+      SHFT_MYSQL_USER: root
+      SHFT_MYSQL_PASSWORD: root
+      SHFT_PBKDF2_ITERATIONS: "1000"
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Install packages
+        run: pip install -r requirements.txt
+      - name: Check that every file compiles
+        run: python -m compileall -q .
+      - name: Test phase (all unit test scripts)
+        run: python run_tests.py --require-db --report test-report.txt
+      - name: Keep the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-python-${{ matrix.python }}
+          path: test-report.txt
+
+  docker:
+    name: Docker build and start-up check
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the test image
+        run: docker build --target test -t shft-test .
+      - name: Build the runtime image
+        run: docker build --target runtime -t shft .
+      - name: Start the app with its database and wait until it is healthy
+        run: docker compose up --build --detach --wait --wait-timeout 180
+      - name: Ask the health page
+        run: curl --fail --silent http://localhost:5000/health
+      - name: Show the logs if something went wrong
+        if: failure()
+        run: docker compose logs
+      - name: Stop
+        if: always()
+        run: docker compose down --volumes

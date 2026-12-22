@@ -1,0 +1,17 @@
+{
+  "registration": [
+    {"why": "username too short",   "username": "abc",        "password": "Passw0rd1", "confirm": "Passw0rd1", "full_name": "A", "email": "", "field": "username"},
+    {"why": "username too long",    "username": "abcdefghijklmnopqrstu", "password": "Passw0rd1", "confirm": "Passw0rd1", "full_name": "A", "email": "", "field": "username"},
+    {"why": "username has a space", "username": "alex k",     "password": "Passw0rd1", "confirm": "Passw0rd1", "full_name": "A", "email": "", "field": "username"},
+    {"why": "password too short",   "username": "alex_ok",    "password": "Pw1",       "confirm": "Pw1",       "full_name": "A", "email": "", "field": "password"},
+    {"why": "password no digit",    "username": "alex_ok",    "password": "Password",  "confirm": "Password",  "full_name": "A", "email": "", "field": "password"},
+    {"why": "password no letter",   "username": "alex_ok",    "password": "12345678",  "confirm": "12345678",  "full_name": "A", "email": "", "field": "password"},
+    {"why": "passwords differ",     "username": "alex_ok",    "password": "Passw0rd1", "confirm": "Passw0rd2", "full_name": "A", "email": "", "field": "confirm"},
+    {"why": "full name empty",      "username": "alex_ok",    "password": "Passw0rd1", "confirm": "Passw0rd1", "full_name": " ", "email": "", "field": "full_name"},
+    {"why": "email is not an email","username": "alex_ok",    "password": "Passw0rd1", "confirm": "Passw0rd1", "full_name": "A", "email": "not-an-email", "field": "email"}
+  ],
+  "steps": ["-1", "100001", "abc", "1.5", ""],
+  "water": ["0", "5001", "abc", "-5", ""],
+  "weight": ["19.9", "300.1", "abc", "", "-70"],
+  "sleep_hours": ["0.4", "24.5", "abc", "", "-3"]
+}

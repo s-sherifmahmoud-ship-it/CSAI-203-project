@@ -1,0 +1,12 @@
+{% extends "layout.html" %}
+{% block content %}
+<h1>Log health data</h1>
+<nav class="tabs" aria-label="What to log">
+  {% for endpoint, label in log_tabs %}
+  <a href="{{ url_for(endpoint, date=date) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+<section class="panel tone {% block tone %}{% endblock %}">
+  {% block panel %}{% endblock %}
+</section>
+{% endblock %}

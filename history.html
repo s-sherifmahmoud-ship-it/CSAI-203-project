@@ -1,0 +1,62 @@
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% block title %}History{% endblock %}
+{% block content %}
+<h1>History</h1>
+<p class="lead">Look back at your records, correct a mistake, or remove a record.</p>
+<section class="panel">
+  <h2>Filter</h2>
+  {{ ui.status(result) }}
+  <form method="get" action="{{ url_for('history') }}">
+    <div class="pair">
+      <div class="field">
+        <label for="kind">Record type</label>
+        <select id="kind" name="kind">
+          <option value="all"{% if args.get("kind", "all") == "all" %} selected{% endif %}>All types</option>
+          {% for key, label in kinds.items() %}<option value="{{ key }}"{% if args.get("kind") == key %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="order">Sort by date</label>
+        <select id="order" name="order">
+          <option value="newest"{% if args.get("order", "newest") == "newest" %} selected{% endif %}>Newest first</option>
+          <option value="oldest"{% if args.get("order") == "oldest" %} selected{% endif %}>Oldest first</option>
+        </select>
+      </div>
+      {{ ui.field("start", "From date", args.get("start", ""), result, type="date", attrs={"min": earliest_date, "max": today}) }}
+      {{ ui.field("end", "To date", args.get("end", ""), result, type="date", attrs={"min": earliest_date, "max": today}) }}
+    </div>
+    {{ ui.field("q", "Search exercise sessions by type", args.get("q", ""), hint="For example: running. Searching shows exercise sessions only.") }}
+    <button class="button primary">Show records</button>
+    <a class="button" href="{{ url_for('history') }}">Clear filters</a>
+  </form>
+</section>
+<section class="panel">
+  <h2>Records</h2>
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <caption class="offscreen">Your records</caption>
+    <thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Record</th><th scope="col">Actions</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.date }}</td>
+        <td>{{ row.kind_label }}</td>
+        <td>{{ row.summary }}{% if row.detail %}<br><span class="hint">{{ row.detail }}</span>{% endif %}</td>
+        <td class="actions">
+          <a href="{{ url_for('history_edit', kind=row.kind, record_id=row.id) }}">Edit</a>
+          <a href="{{ url_for('history_delete', kind=row.kind, record_id=row.id) }}">Delete</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if result.data.get("truncated") %}<p class="hint">Showing the first {{ rows | length }} records. Narrow the dates to see others.</p>{% endif %}
+  {% elif result.ok %}
+  <p class="readout">No records match these filters.</p>
+  {% endif %}
+</section>
+{% endblock %}
