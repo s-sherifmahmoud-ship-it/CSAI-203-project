@@ -1,28 +1,70 @@
-"""DatabaseManager: the only place that talks to SQLite (Model layer, MVC).
+"""DatabaseManager: the only place that talks to MySQL (Model layer, MVC).
 
 Responsibilities (Phase 3, section 4.1.2): open the connection, create the
-schema, run parameterized queries inside transactions, create startup
-backups (keeping the last 3) and restore a backup.
+database and tables, run parameterized queries inside transactions, create
+startup backups (keeping the last 3) and restore a backup.
 """
+import json
 import logging
-import shutil
-import sqlite3
+import re
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
+
+import mysql.connector
+from mysql.connector import errorcode
 
 import config
 
 log = logging.getLogger(__name__)
 
+# Parent tables come before the tables that reference them.
+TABLES = ("users", "exercise_types", "badges", "targets", "steps", "exercises", "water",
+          "sleep", "weights", "goals", "reminders", "user_badges", "challenges")
+
+
+# Columns added after the first release: (table, column, definition)
+NEW_COLUMNS = (("users", "last_milestone", "INT NOT NULL DEFAULT 0"),)
+
+
+class DuplicateKeyError(Exception):
+    """A UNIQUE value (such as a username) already exists."""
+
+
+class AccessDeniedError(Exception):
+    """MySQL rejected the user name or password."""
+
+
+class ServerUnavailableError(Exception):
+    """No MySQL server answered at the configured host and port."""
+
+
+def _plain(value):
+    """Turn MySQL types into the plain strings and numbers the rest of the app uses."""
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, Decimal):  # SUM() results
+        return int(value) if value == value.to_integral_value() else float(value)
+    return value
+
+
+def _statements(path):
+    """Split a .sql file into single statements (comment lines removed)."""
+    lines = [line.split(" -- ")[0] for line in Path(path).read_text(encoding="utf-8").splitlines()
+             if not line.lstrip().startswith("--")]
+    return [part.strip() for part in "\n".join(lines).split(";") if part.strip()]
+
 
 class DatabaseManager:
-    """Thin wrapper around sqlite3 with transactions, backups and restore."""
+    """Thin wrapper around MySQL with transactions, backups and restore."""
 
-    def __init__(self, db_path=config.DB_PATH, backup_dir=config.BACKUP_DIR,
+    def __init__(self, settings=None, backup_dir=config.BACKUP_DIR,
                  schema_path=config.SCHEMA_PATH,
                  reference_path=config.REFERENCE_DATA_PATH):
-        self.db_path = str(db_path)
+        self.settings = dict(settings or config.MYSQL)
+        if not re.fullmatch(r"\w+", self.settings["database"]):
+            raise ValueError("The database name may only use letters, digits and underscores.")
         self.backup_dir = Path(backup_dir)
         self.schema_path = Path(schema_path)
         self.reference_path = Path(reference_path)
@@ -30,20 +72,23 @@ class DatabaseManager:
         self._depth = 0
 
     # connection
-    @property
-    def in_memory(self):
-        """True when the database lives only in memory (used by tests)."""
-        return self.db_path == ":memory:"
+    @staticmethod
+    def _open(settings):
+        try:
+            # This collation exists in both MySQL and MariaDB (XAMPP).
+            return mysql.connector.connect(autocommit=True, charset="utf8mb4",
+                                           collation="utf8mb4_general_ci", **settings)
+        except mysql.connector.Error as exc:
+            if exc.errno in (errorcode.ER_ACCESS_DENIED_ERROR, 1698):
+                raise AccessDeniedError(str(exc)) from exc
+            if exc.errno in (errorcode.CR_CONN_HOST_ERROR, errorcode.CR_CONNECTION_ERROR):
+                raise ServerUnavailableError(str(exc)) from exc
+            raise
 
     def connect(self):
-        """Open the connection (creating the data folder if needed)."""
+        """Open the connection (once)."""
         if self._conn is None:
-            if not self.in_memory:
-                Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
-            # isolation_level=None -> we control BEGIN/COMMIT ourselves.
-            self._conn = sqlite3.connect(self.db_path, isolation_level=None)
-            self._conn.row_factory = sqlite3.Row
-            self._conn.execute("PRAGMA foreign_keys = ON")
+            self._conn = self._open(self.settings)
         return self._conn
 
     def close(self):
@@ -52,17 +97,50 @@ class DatabaseManager:
             self._conn.close()
             self._conn = None
 
+    def _on_server(self, sql):
+        """Run one statement without selecting a database (create or drop it)."""
+        settings = {k: v for k, v in self.settings.items() if k != "database"}
+        conn = self._open(settings)
+        try:
+            conn.cursor().execute(sql)
+        finally:
+            conn.close()
+
     def initialize_db(self):
-        """Create all tables (idempotent) and seed reference data."""
-        conn = self.connect()
+        """Create the database and all tables (safe to repeat) and seed reference data."""
+        self._on_server(f"CREATE DATABASE IF NOT EXISTS `{self.settings['database']}` "
+                        "CHARACTER SET utf8mb4")
         for path in (self.schema_path, self.reference_path):
-            conn.executescript(Path(path).read_text(encoding="utf-8"))
-        conn.execute("PRAGMA foreign_keys = ON")
+            for statement in _statements(path):
+                self.execute(statement)
+        self.add_missing_columns()
+
+    def add_missing_columns(self):
+        """Upgrade a database made by an older version (CREATE TABLE IF NOT EXISTS keeps old tables)."""
+        for table, column, definition in NEW_COLUMNS:
+            found = self.fetch_one(
+                "SELECT 1 AS x FROM information_schema.columns "
+                "WHERE table_schema = DATABASE() AND table_name = %s AND column_name = %s",
+                (table, column))
+            if found is None:
+                self.execute(f"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition}")
+
+    def drop_database(self):
+        """Delete the whole database (used by seed_data.py --reset)."""
+        self.close()
+        self._on_server(f"DROP DATABASE IF EXISTS `{self.settings['database']}`")
 
     # queries
     def execute(self, sql, params=()):
         """Run one parameterized statement and return the cursor."""
-        return self.connect().execute(sql, tuple(params))
+        cursor = self.connect().cursor(dictionary=True, buffered=True)
+        try:
+            cursor.execute(sql, tuple(params))
+        except mysql.connector.IntegrityError as exc:
+            if exc.errno == errorcode.ER_DUP_ENTRY:
+                raise DuplicateKeyError(str(exc)) from exc
+            raise
+        return cursor
 
     def insert(self, sql, params=()):
         """Run an INSERT and return the new row id."""
@@ -70,12 +148,13 @@ class DatabaseManager:
 
     def fetch_one(self, sql, params=()):
         """Fetch one."""
-        row = self.execute(sql, params).fetchone()
-        return dict(row) if row is not None else None
+        rows = self.fetch_all(sql, params)
+        return rows[0] if rows else None
 
     def fetch_all(self, sql, params=()):
         """Fetch all."""
-        return [dict(r) for r in self.execute(sql, params).fetchall()]
+        return [{k: _plain(v) for k, v in row.items()}
+                for row in self.execute(sql, params).fetchall()]
 
     @contextmanager
     def transaction(self):
@@ -86,32 +165,40 @@ class DatabaseManager:
         conn = self.connect()
         outermost = self._depth == 0
         if outermost:
-            conn.execute("BEGIN")
+            conn.start_transaction()
         self._depth += 1
         try:
             yield self
         except BaseException:
             self._depth -= 1
             if outermost:
-                conn.execute("ROLLBACK")
+                conn.rollback()
             raise
         else:
             self._depth -= 1
             if outermost:
-                conn.execute("COMMIT")
+                conn.commit()
 
     # backups (NFR-04)
+    def has_accounts(self):
+        """True once at least one user has registered."""
+        return self.fetch_one("SELECT 1 AS x FROM users LIMIT 1") is not None
+
     def create_startup_backup(self, keep_last=config.BACKUPS_TO_KEEP):
-        """Copy the database file to backups/ and keep only the newest N."""
-        if self.in_memory or not Path(self.db_path).exists():
+        """Save every table to a JSON file in backups/ and keep only the newest N.
+
+        Skipped while there are no accounts, so that an emptied database never
+        pushes the good backups out.
+        """
+        if not self.has_accounts():
             return None
+        data = {table: self.fetch_all(f"SELECT * FROM `{table}`") for table in TABLES}
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        target = self.backup_dir / f"shft_{stamp}.db"
-        # Make sure nothing is half-written before copying.
-        if self._conn is not None:
-            self._conn.execute("PRAGMA wal_checkpoint(FULL)")
-        shutil.copy2(self.db_path, target)
+        target = self.backup_dir / f"shft_{stamp}.json"
+        partial = target.with_suffix(".part")
+        partial.write_text(json.dumps(data), encoding="utf-8")
+        partial.replace(target)  # never leaves a half-written backup behind
         for old in self.list_backups()[keep_last:]:
             old.unlink()
         return target
@@ -120,14 +207,21 @@ class DatabaseManager:
         """Backup files, newest first."""
         if not self.backup_dir.exists():
             return []
-        return sorted(self.backup_dir.glob("shft_*.db"), reverse=True)
+        return sorted(self.backup_dir.glob("shft_*.json"), reverse=True)
 
     def restore_latest_backup(self):
-        """Replace the database file with the newest backup. True on success."""
+        """Replace all data with the newest backup. True on success."""
         backups = self.list_backups()
         if not backups:
             return False
-        self.close()
-        Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(backups[0], self.db_path)
+        data = json.loads(backups[0].read_text(encoding="utf-8"))
+        with self.transaction():
+            for table in reversed(TABLES):
+                self.execute(f"DELETE FROM `{table}`")
+            for table in TABLES:
+                for row in data.get(table, []):
+                    columns = ", ".join(f"`{name}`" for name in row)
+                    marks = ", ".join(["%s"] * len(row))
+                    self.execute(f"INSERT INTO `{table}` ({columns}) VALUES ({marks})",
+                                 row.values())
         return True

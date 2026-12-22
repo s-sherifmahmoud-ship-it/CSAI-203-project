@@ -1,87 +1,111 @@
-"""Application wiring: builds models, services, controllers and views."""
-import logging
-import tkinter as tk
-from tkinter import messagebox
+"""Application wiring: builds the Flask app, models, services, controllers and views.
+
+Each browser request gets its own database connection, models and controllers,
+so two people using the site can never see each other's login or records.
+"""
+import os
+import secrets
+import sys
+import threading
+import webbrowser
+
+from flask import Flask, g, jsonify, request, session
 
 import config
-from controllers.auth_controller import AuthController
-from controllers.health_controller import HealthController
-from controllers.insight_controller import InsightController
 from controllers.result import Session
-from db_manager import DatabaseManager
-from models.health_records import HealthRecordModel
-from models.user_profile import UserModel
-from services.analytics import CalculationService
-from views import common
+from core import Core
 from views.auth_view import AuthView
+from views.dashboard_targets_view import DashboardTargetsView
+from views.insights_engagement_view import InsightsEngagementView
+from views.logging_profile_view import LoggingProfileView
 from views.main_shell import MainShellView
-
-log = logging.getLogger("shft")
 
 
 class SHFTApp:
-    """Builds the models, services, controllers and views and runs the main loop."""
-    def __init__(self, db=None):
-        self.root = tk.Tk()
-        self.root.title(config.APP_NAME)
-        self.root.geometry("980x680")
-        self.root.minsize(800, 560)
-        common.style_app(self.root)
-        self.root.report_callback_exception = self._on_error  # no crash on errors (NFR-04)
+    """Creates the Flask app and connects the MVC layers."""
 
-        self.db = db or self._open_database()
-        self.session = Session()
-        users, health = UserModel(self.db), HealthRecordModel(self.db)
-        calc = CalculationService()
-        self.auth = AuthController(self.session, users, health, calc, self.db)
-        self.health = HealthController(self.session, users, health, calc, self.db)
-        self.insight = InsightController(self.session, users, health, calc, self.db)
-        self.view = None
-        self.show_auth()
-        self.root.protocol("WM_DELETE_WINDOW", self.close)
+    def __init__(self, db_settings=None, backup_dir=None):
+        self.core = Core.instance()  # the one shared Core (settings, services)
+        if db_settings or backup_dir:
+            self.core.configure(db_settings, backup_dir)
+        # The HTML lives in views/, next to the Python view classes.
+        self.flask = Flask(__name__, template_folder="views",
+                           static_folder="views/static", static_url_path="/static")
+        self.flask.config.update(
+            SECRET_KEY=os.environ.get("SHFT_SECRET_KEY") or secrets.token_hex(32),
+            SESSION_COOKIE_NAME="shft_session",
+            SESSION_COOKIE_SAMESITE="Lax",
+            MAX_CONTENT_LENGTH=64 * 1024)
+        self.flask.before_request(self._open_request)
+        self.flask.teardown_request(self._close_request)
+        MainShellView(self.flask)
+        AuthView(self.flask)
+        LoggingProfileView(self.flask)
+        DashboardTargetsView(self.flask)
+        InsightsEngagementView(self.flask)
+        self.flask.add_url_rule("/health", "health", self.health)
 
-    # startup: restore prompt + backup (NFR-04)
-    def _open_database(self):
-        db = DatabaseManager()
-        if not config.DB_PATH.exists() and db.list_backups():
-            if messagebox.askyesno("Restore backup",
-                                   "The database file is missing. Restore the latest backup?"):
-                db.restore_latest_backup()
-        db.create_startup_backup()
-        db.initialize_db()
-        return db
+    @property
+    def db_settings(self):
+        """The database settings held by the Core."""
+        return self.core.db_settings
 
-    # screens
-    def _swap(self, view):
-        if self.view is not None:
-            self.view.destroy()
-        self.view = view
-        view.pack(fill="both", expand=True)
+    def new_database(self):
+        """A DatabaseManager for one piece of work."""
+        return self.core.new_database()
 
-    def show_auth(self):
-        """Show auth."""
-        self._swap(AuthView(self.root, self.auth, self.show_main))
+    def health(self):
+        """JSON status for monitoring and the Docker health check."""
+        status = self.core.health_check()
+        return jsonify(status), (200 if status["database"] else 503)
 
-    def show_main(self):
-        """Show main."""
-        self._swap(MainShellView(self.root, self.auth, self.health, self.insight, self.logout))
+    # one request
+    def _open_request(self):
+        if request.endpoint in ("static", "health"):
+            return
+        g.db = self.new_database()
+        g.session = Session()
+        parts = self.core.build(g.session, g.db)
+        saved = session.get("user")
+        if saved:
+            profile = parts.users.get_profile(saved["user_id"])
+            if profile and profile["username"] == saved["username"]:
+                g.session.start(profile["user_id"], profile["username"], profile["full_name"])
+            else:
+                session.clear()  # the account no longer exists
+        g.auth, g.health, g.insight = parts.auth, parts.health, parts.insight
+        g.history, g.engagement = parts.history, parts.engagement
 
-    def logout(self):
-        """Logout."""
-        self.auth.logout()
-        self.show_auth()
+    def _close_request(self, _error=None):
+        db = g.pop("db", None)
+        if db is not None:
+            db.close()
 
-    def _on_error(self, exc_type, exc, tb):
-        log.error("Unhandled error", exc_info=(exc_type, exc, tb))
-        messagebox.showerror("Something went wrong",
-                             "An unexpected error occurred. Your data was not changed.\n"
-                             f"Details were written to {config.LOG_PATH}.")
+    # startup: create tables, restore prompt and backup (NFR-04)
+    def prepare_database(self, restore=False):
+        """Get the database ready before the first page is served."""
+        db = self.new_database()
+        try:
+            db.initialize_db()
+            if not restore and not db.has_accounts() and db.list_backups() and sys.stdin.isatty():
+                answer = input("The database has no accounts. Restore the latest backup? [y/N] ")
+                restore = answer.strip().lower() in ("y", "yes")
+            if restore:
+                print("Latest backup restored." if db.restore_latest_backup()
+                      else "There is no backup to restore.")
+            db.create_startup_backup()
+        finally:
+            db.close()
 
-    def close(self):
-        """Close."""
-        self.db.close()
-        self.root.destroy()
-
-    def run(self):
-        """Start the Tkinter main loop."""
-        self.root.mainloop()
+    def run(self, open_browser=True):
+        """Start the web server (stop it with Ctrl+C)."""
+        url = f"http://{config.HOST}:{config.PORT}"
+        print(f"{config.APP_NAME} is running at {url}  (press Ctrl+C to stop)")
+        if open_browser:
+            threading.Timer(1.0, webbrowser.open, [url]).start()
+        try:
+            from waitress import serve  # a proper server, used when installed
+        except ImportError:
+            self.flask.run(host=config.HOST, port=config.PORT, debug=False, threaded=True)
+        else:
+            serve(self.flask, host=config.HOST, port=config.PORT, threads=8)
