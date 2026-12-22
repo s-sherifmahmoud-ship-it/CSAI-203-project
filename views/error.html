@@ -1,8 +1,0 @@
-{% extends "layout.html" %}
-{% block title %}Something went wrong{% endblock %}
-{% block content %}
-<h1>Something went wrong</h1>
-<p>Check that the MySQL server is running, then <a href="{{ url_for('dashboard') }}">go back to Home</a>.
-If you were saving something, check that it was saved before entering it again.</p>
-<p class="hint">Details were written to {{ log_path }}.</p>
-{% endblock %}
